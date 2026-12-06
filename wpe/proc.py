@@ -17,6 +17,8 @@ class StepContext:
     def __init__(self, step, run_dir, intake, ledger, frozen_hash, transport_spec, agent=None, workers=600):
         self.step, self.run_dir, self.intake, self.ledger = step, run_dir, intake, ledger
         self.workers = workers
+        if agent is not None and step != "s5":
+            raise RuntimeError("only the final step (s5) may have an agent")
         self.agent = agent
         self.lock = CodeLock(frozen_hash, check_token=ledger.is_approved)
         self.caller = Caller(run_dir, monid.MonidClient(monid.make_transport(transport_spec)), ledger, step) \

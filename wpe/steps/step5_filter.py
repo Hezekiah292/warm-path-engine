@@ -14,6 +14,7 @@ import os
 import urllib.request
 
 from ..io import append_jsonl
+from .step3_sort import CONTEXT_UNKNOWN
 
 STEP = "s5"
 MODEL = "claude-opus-5-5"
@@ -29,9 +30,11 @@ For every candidate decide exactly one of: keep, drop, investment_only.
   register_celebrity | register_billionaire: register check.
 - investment_only: the only link is the investor's investment in them / their company.
 Unknown or missing data is never a reason to drop: flag it instead.
+Candidates whose flags include "%s" are never dropped for that: if you keep them, give each
+a "position" (1 = first) in the final kept list; everyone else keeps the given order.
 Also list groups of keys that are the same person (merge).
 Reply with JSON only:
-{"decisions":[{"key":..., "decision":..., "reason":..., "flags":[...]}], "merge":[[key, key, ...]]}
+{"decisions":[{"key":..., "decision":..., "reason":..., "flags":[...], "position": n}], "merge":[[key, key, ...]]}
 
 Investor: %s
 Other targets in this run (drop them and their contacts): %s
@@ -92,7 +95,25 @@ def apply_decisions(people, result):
         else:
             p["flags"].append(f"drop without an allowed reason ({d.get('reason')}): kept")
             keep.append(p)
-    return keep, inv_only, dropped
+    return place_context_unknown(keep, dec), inv_only, dropped
+
+
+def place_context_unknown(keep, dec):
+    """Context-unknown people are ranked by this step (Opus 'position'), never dropped for it."""
+    fixed = [p for p in keep if CONTEXT_UNKNOWN not in p.get("flags", [])]
+    floating = [p for p in keep if CONTEXT_UNKNOWN in p.get("flags", [])]
+    placed, unplaced = [], []
+    for p in floating:
+        pos = (dec.get(p["key"]) or {}).get("position")
+        if isinstance(pos, int) and pos >= 1:
+            placed.append((pos, p))
+        else:
+            p["flags"] = p["flags"] + ["no position from final step: placed after the ranked list"]
+            unplaced.append(p)
+    out = list(fixed)
+    for pos, p in sorted(placed, key=lambda x: x[0]):
+        out.insert(min(pos - 1, len(out)), p)
+    return out + unplaced
 
 
 def run(ctx, agent=None):
@@ -113,10 +134,11 @@ def run(ctx, agent=None):
             append_jsonl(out, {"type": "investor_final", "investor": inv_id, "kept": 0})
             continue
         slim = [{"key": p["key"], "name": p["name"], "linkedin": p["linkedin"], "tier": p["tier_name"],
+                 "flags": p.get("flags", []),
                  "invested": p["invested"], "evidence": [e.get("record") for e in p["evidence"]][:40]}
                 for p in ranked]
         others = [t for t in targets if t != inv.get("name")]
-        text = agent(PROMPT % (json.dumps(inv), json.dumps(others), json.dumps(slim)))
+        text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps(inv), json.dumps(others), json.dumps(slim)))
         append_jsonl(os.path.join(ctx.run_dir, "s5_agent_raw.jsonl"), {"investor": inv_id, "text": text})
         keep, inv_only, dropped = apply_decisions(ranked, _parse(text))
         limit = ctx.intake["warm_paths_per_target"]

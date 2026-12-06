@@ -10,10 +10,10 @@ import os
 import threading
 import time
 
-from ..extract import norm_name, people
+from ..extract import linkedin_profile, norm_name, people, positions
 from ..io import append_jsonl
 from ..toolstats import order_tools
-from .step1_intake import SOURCE_ORDER, tools_for
+from .step1_intake import ACTIVITY_POSTS, POSITION_CATS, SOURCE_ORDER, tools_for
 
 STEP = "s2"
 MAX_CANDIDATES = 500
@@ -44,20 +44,23 @@ def fill_input(spec, ctx):
         return None
 
 
-def plan_calls(inv, a, stats=None):
-    """Yield (order, calltype_id, tool, input, price) in the user's fill order."""
+def plan_calls(inv, a, stats=None, lead_companies=None):
+    """Yield (order, calltype_id, tool, input, price) in the user's fill order.
+    Reviews are planned only once the investor's positions are known (lead_companies)."""
     seq = itertools.count()
     for ci, cat in enumerate(SOURCE_ORDER):
+        if (cat == "reviews") != (lead_companies is not None):
+            continue
         for ti, spec in enumerate(order_tools(tools_for(cat, a), stats or {})):
             ctype = f"{cat}#{ti}"
             ctxs = [dict(inv)]
-            if spec.get("for_each"):
-                vals = inv.get(spec["for_each"]) or []
-                ctxs = [dict(inv, item=v) for v in vals]
+            if cat == "reviews":
+                ctxs = [dict(inv, item=v, company=v) for v in lead_companies]
             if spec.get("queries"):
                 ctxs = [dict(c, query=q.format(**{k: v for k, v in c.items() if isinstance(v, str)}))
                         for c in ctxs for q in spec["queries"]]
-            pages = range(1, int(spec.get("max_pages", 1)) + 1)
+            # activity = their own last 50 posts only: one page, never more
+            pages = range(1, 2 if cat == "linkedin_posts" else int(spec.get("max_pages", 1)) + 1)
             for c in ctxs:
                 for p in pages:
                     try:
@@ -66,6 +69,22 @@ def plan_calls(inv, a, stats=None):
                         yield (ci, next(seq)), ctype, None, {"missing": str(e)}, 0.0
                         break
                     yield (ci, next(seq)), ctype, spec["tool"], inp, spec["price"]
+
+
+def last_posts(output, n=ACTIVITY_POSTS):
+    """Their own last 50 posts only (replies list newest first)."""
+    if isinstance(output, list):
+        return output[:n]
+    if isinstance(output, dict):
+        for k in ("posts", "data", "results", "items", "elements"):
+            v = output.get(k)
+            if isinstance(v, list):
+                return dict(output, **{k: v[:n]})
+            if isinstance(v, dict):
+                inner = last_posts(v, n)
+                if inner is not v:
+                    return dict(output, **{k: inner})
+    return output
 
 
 class InvestorState:
@@ -78,6 +97,8 @@ class InvestorState:
         self.done = False
         self.reason = None
         self.lock = threading.Lock()
+        self.positions = None
+        self.seq = itertools.count(10 ** 6)
 
 
 def run(ctx):
@@ -93,6 +114,9 @@ def run(ctx):
             if st.done:
                 return
             st.done, st.reason = True, reason
+        if st.positions is None and tools_for("reviews", a):
+            append_jsonl(os.path.join(ctx.run_dir, "flags.jsonl"), {"investor": st.inv["id"],
+                         "flag": "positions unknown: reviews not pulled, invested-by-position unknown"})
         append_jsonl(out, {"type": "investor_done", "investor": st.inv["id"], "reason": reason,
                            "names": len(st.names)})
 
@@ -100,10 +124,35 @@ def run(ctx):
         if st.pending == 0 and not st.done and not ctx.ledger.bell_rang():
             finish(st, "sourced")
 
+    def take_positions(st, output):
+        pos = positions(output)
+        with st.lock:
+            if not pos or st.positions is not None or st.done:
+                return
+            st.positions = pos
+        append_jsonl(out, {"type": "investor_positions", "investor": st.inv["id"], "positions": pos})
+        leads = sorted({p["company"] for p in pos if p["c_level"]})
+        calls = list(plan_calls(st.inv, a, ctx.tool_stats, leads))
+        with cv:
+            for order, ct, tl, ip, pr in calls:
+                if tl is None:
+                    continue
+                heapq.heappush(heap, ((st.inv["fit_rank"],) + order, next(st.seq), st.inv["id"], ct, tl, ip, pr))
+                with st.lock:
+                    st.pending += 1
+            ctx.ledger.set_backlog(STEP, len(heap))
+            cv.notify_all()
+
     def handle(st, ctype, tool, inp, reply, raw_key):
         new = 0
+        cat = ctype.split("#")[0]
         if reply is not None:
-            for name, li, src in people(reply.get("output")):
+            output = reply.get("output")
+            if cat in POSITION_CATS:
+                take_positions(st, output)
+            if cat == "linkedin_posts":
+                output = last_posts(output)
+            for name, li, src in people(output):
                 n = norm_name(name)
                 if not n or n == norm_name(st.inv.get("name", "")):
                     continue
@@ -113,6 +162,8 @@ def run(ctx):
                     is_new = n not in st.names
                     st.names.add(n)
                 new += is_new
+                if cat in POSITION_CATS and li and li == linkedin_profile(st.inv.get("linkedin")):
+                    continue
                 append_jsonl(out, {"type": "candidate", "t": time.time(), "investor": st.inv["id"], "name": name,
                                    "linkedin": li, "category": ctype.split("#")[0], "tool": tool,
                                    "raw_key": raw_key, "record": src})

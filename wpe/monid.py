@@ -12,7 +12,24 @@ import urllib.error
 import urllib.request
 
 BASE = "https://api.monid.ai/v1"
-ENDPOINT_FIELD = "endpoint"  # name of the field that carries the tool id in POST /run
+# A tool id is "provider:endpoint" (e.g. "everyinfra:/linkedin/person_profile"), the
+# pair recorded replies carry. POST /run sends them as two fields.
+
+
+def split_tool(tool):
+    provider, _, endpoint = tool.partition(":")
+    return provider, endpoint
+
+
+def reply_cost(reply, default):
+    c = (reply or {}).get("cost", default)
+    if isinstance(c, dict):
+        c = c.get("value", default)
+    return float(c if c is not None else default)
+
+
+def run_id_of(reply):
+    return reply.get("runId") or reply.get("id")
 
 DONE, RUNNING, BLOCKED, FAILED = "COMPLETED", "RUNNING", "BLOCKED", "FAILED"
 
@@ -62,7 +79,8 @@ class HttpTransport:
             return e.code, e.read()
 
     def post(self, tool, inp):
-        return self._req("POST", f"{BASE}/run", {ENDPOINT_FIELD: tool, "input": inp})
+        provider, endpoint = split_tool(tool)
+        return self._req("POST", f"{BASE}/run", {"provider": provider, "endpoint": endpoint, "input": inp})
 
     def get(self, run_id):
         return self._req("GET", f"{BASE}/runs/{run_id}")
@@ -83,7 +101,7 @@ class MonidClient:
             raise LowBalance(text)
         if code >= 400:
             raise RuntimeError(f"post {code}: {text[:200]}")
-        return json.loads(text)["id"]
+        return run_id_of(json.loads(text))
 
     def get(self, run_id):
         _check_caller()
@@ -111,4 +129,7 @@ def make_transport(spec):
     if spec.startswith("fake:"):
         from tests.fake_monid import FakeTransport
         return FakeTransport.from_file(spec[5:])
+    if spec.startswith("replay:"):
+        from tests.replay_monid import ReplayTransport
+        return ReplayTransport.from_file(spec[7:])
     raise ValueError(spec)

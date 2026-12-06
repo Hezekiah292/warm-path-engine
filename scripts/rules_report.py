@@ -65,7 +65,7 @@ def main():
         for t, o in tests:
             print(f"          {'TRUE ' if o else 'FALSE'} {t}")
     for name, ok in sorted(results.items()):
-        if name.startswith("test_build") or name.startswith("test_full"):
+        if name.split("[")[0].startswith(("test_build", "test_full", "test_change", "test_no_agent", "test_meridius")):
             print(f"Build  : {'TRUE ' if ok else 'FALSE'}  {name}")
             all_ok &= ok
     return 0 if all_ok else 1

@@ -12,7 +12,7 @@ import re
 import threading
 import time
 
-from ..extract import linkedin_profile, norm_name, people
+from ..extract import linkedin_profile, norm_company, norm_name, people, person_companies
 from ..io import append_jsonl
 from ..toolstats import order_tools
 from .step1_intake import RESOLVE, tools_for
@@ -22,6 +22,7 @@ STEP = "s3"
 
 INV_TO_PERSON = {"linkedin_comments", "linkedin_reactions", "linkedin_replies"}
 PERSON_TO_INV = {"linkedin_post_comments", "linkedin_mentions"}
+CONTEXT_UNKNOWN = "two-way: outside-work context unknown"
 TIER_NAMES = {1: "two-way interaction outside work", 2: "endorsement / recommendation",
               3: "worked together (co-author, patent, project)", 4: "podcast / panel / event together",
               5: "co-founder of another company", 6: "other"}
@@ -35,7 +36,8 @@ RX = {
 }
 
 
-def classify(person, investor):
+def classify(person, investor, held=None):
+    """held: normalised companies the investor holds a position in (None = unknown)."""
     cats = {e["category"] for e in person["evidence"]}
     text = " ".join(str(e.get("record", "")) for e in person["evidence"])
     flags = []
@@ -43,7 +45,7 @@ def classify(person, investor):
     if two_way and RX["work"].search(text):
         two_way = False
     elif two_way:
-        flags.append("two-way: outside-work context unknown")
+        flags.append(CONTEXT_UNKNOWN)
     cofounder = bool(RX["cofounder"].search(text))
     firm = (investor.get("firm") or "").strip().lower()
     if cofounder and firm and firm in text.lower():
@@ -62,6 +64,18 @@ def classify(person, investor):
     if two_way:
         tier = 1
     invested = bool(RX["invested"].search(text))
+    comps = set()
+    for e in person["evidence"]:
+        comps |= person_companies(e.get("record"))
+    if held is None:
+        flags.append("investor positions unknown")
+    elif not comps:
+        flags.append("person's company unknown")
+    else:
+        hit = sorted(c for c in comps if norm_company(c) and norm_company(c) in held)
+        if hit:
+            invested = True  # the investor holds a position in this person's company
+            flags.append("invested: investor holds a position at " + ", ".join(hit))
     return tier, invested, flags
 
 
@@ -100,13 +114,13 @@ def run(ctx):
     a = ctx.intake
     out = os.path.join(ctx.run_dir, "s3_sorted.jsonl")
     flags = os.path.join(ctx.run_dir, "flags.jsonl")
-    investors = {}
+    investors, held = {}, {}
     books, open_res, pend_done = {}, {}, {}
     lock = threading.Lock()
     resolvers = order_tools(tools_for(RESOLVE, a), ctx.tool_stats)
 
     def emit(inv_id, key, p, inv):
-        tier, invested, fl = classify(p, inv)
+        tier, invested, fl = classify(p, inv, held.get(inv_id))
         append_jsonl(out, {"type": "person", "t": time.time(), "investor": inv_id, "key": key, "name": p["name"],
                            "linkedin": p["linkedin"], "tier": tier, "tier_name": TIER_NAMES[tier],
                            "invested": invested, "flags": fl, "evidence": p["evidence"]})
@@ -160,6 +174,13 @@ def run(ctx):
             books[inv_id] = Book()
             open_res[inv_id] = 0
         inv = investors[inv_id]
+        if item["type"] == "investor_positions":
+            held[inv_id] = {norm_company(x["company"]) for x in item["positions"] if norm_company(x["company"])}
+            with lock:
+                ready = [(k, p) for k, p in books[inv_id].people.items() if p["linkedin"]]
+            for k, p in ready:  # re-sort everyone already passed on
+                emit(inv_id, k, p, inv)
+            continue
         if item["type"] == "investor_done":
             with lock:
                 pend_done[inv_id] = item

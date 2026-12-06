@@ -24,7 +24,8 @@ def measure(client_dir):
             st = stats.setdefault(tool, {"calls": 0, "names": 0, "dollars": 0.0})
             st["calls"] += 1
             st["names"] += n
-            st["dollars"] += float(reply.get("cost", cost.get(reply.get("id"), 0.0)))
+            from .monid import reply_cost, run_id_of
+            st["dollars"] += reply_cost(reply, cost.get(run_id_of(reply), 0.0))
     for st in stats.values():
         st["names_per_call"] = st["names"] / st["calls"] if st["calls"] else 0.0
         st["names_per_dollar"] = st["names"] / st["dollars"] if st["dollars"] else None

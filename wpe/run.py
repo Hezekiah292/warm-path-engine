@@ -18,6 +18,7 @@ from .steps import step1_intake, step6_deliver
 CALLING = ["s2", "s3"]
 LAST_CALLING = "s3"
 PROCESS_STEPS = ["s2", "s3", "s4", "s5"]
+FINAL_AGENT_STEP = "s5"  # the only step with an agent; steps 1-4 are code only
 DERIVED = ["s3_sorted.jsonl", "s4_ranked.jsonl", "s5_final.jsonl", "s5_agent_raw.jsonl"]
 
 
@@ -63,7 +64,8 @@ def drive(run_dir, ans, ask, transport_spec, agent, workers, poll):
         ledger.seed_spent(read_jsonl(os.path.join(run_dir, "spend.jsonl")))
         ctx = mp.get_context("spawn")
         procs = [ctx.Process(target=step_main, name=s, args=(s, run_dir, ans, ledger, frozen,
-                                                             transport_spec, agent, workers))
+                                                             transport_spec,
+                                                             agent if s == FINAL_AGENT_STEP else None, workers))
                  for s in PROCESS_STEPS]
         for p in procs:
             p.start()

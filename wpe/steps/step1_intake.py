@@ -14,10 +14,16 @@ DEFAULT_CAP = 0.25
 
 # Step 2 fill order (rule 13: order comes only from the user's rules).
 SOURCE_ORDER = [
-    "linkedin_profile", "linkedin_posts", "linkedin_comments", "linkedin_reactions",
-    "linkedin_post_comments", "linkedin_replies", "linkedin_mentions", "linkedin_recommendations",
+    # endorsements and activity first; activity = their own last 50 posts only
+    "linkedin_recommendations", "linkedin_posts",
+    # two-way interactions: a separate pull
+    "linkedin_comments", "linkedin_reactions", "linkedin_post_comments", "linkedin_replies",
+    "linkedin_mentions", "linkedin_profile",
     "reviews", "web", "x", "socials", "youtube",
 ]
+ACTIVITY_POSTS = 50
+# Profile pulls whose reply carries the investor's positions (rule: reviews + invested).
+POSITION_CATS = {"linkedin_recommendations", "linkedin_profile"}
 RESOLVE = "linkedin_resolve"
 MIN_MENTION_QUERIES = 3
 
@@ -81,10 +87,26 @@ def intake(answers, ask):
         a["budget_signed"] = True
     need("bell_time", "Bell time (ISO, e.g. 2026-12-06T18:00:00)?", _parse_time)
     if not a.get("tools"):
-        raise Missing(_ask_until(ask, "Which Monid tools are allowed (tools file path)?", str))
+        path = a.get("tools_file") or _ask_until(ask, "Tools file (path to the JSON of allowed tools)?", str)
+        a["tools_file"] = path
+        a["tools"] = load_tools_file(path)
     a["free_tools_approved"] = list(a.get("free_tools_approved") or [])
     _check_tools(a, ask)
     return a
+
+
+def load_tools_file(path):
+    """Tools file: {category: {"tool": "provider:endpoint", "price", "input", ...}} or a list per category.
+    "provider" + "endpoint" may be given instead of "tool"."""
+    with open(path) as f:
+        tools = json.load(f)
+    if not isinstance(tools, dict):
+        raise Missing("tools file must map each category to its tool(s)")
+    for cat, spec in tools.items():
+        for t in spec if isinstance(spec, list) else [spec]:
+            if isinstance(t, dict) and "tool" not in t and t.get("provider") and t.get("endpoint"):
+                t["tool"] = f"{t['provider']}:{t['endpoint']}"
+    return {k: v for k, v in tools.items() if not k.startswith("_")}
 
 
 def _parse_time(v):

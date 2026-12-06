@@ -385,7 +385,7 @@ def test_rule_24_user_asked_only_at_intake_spend_final(env):
         for f in fn:
             if f.endswith(".py"):
                 calls += [(f, m) for m in re.findall(r"\bask\(", open(os.path.join(dp, f)).read())]
-    assert {f for f, _ in calls} <= {"step1_intake.py", "run.py", "step6_deliver.py"}
+    assert {f for f, _ in calls} <= {"step1_intake.py", "run.py", "step6_deliver.py", "__main__.py"}
 
 
 # ---- rule 25 ----

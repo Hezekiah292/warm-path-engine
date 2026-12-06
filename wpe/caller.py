@@ -98,11 +98,11 @@ class Caller:
                     self.ledger.release(self.step)
                 if reply is None:
                     return None
-                cost = float(reply.get("cost", price))
+                cost = monid.reply_cost(reply, price)
                 self.ledger.settle(investor, self.step, price, cost)
                 charged = True
                 append_jsonl(os.path.join(self.run_dir, "spend.jsonl"),
-                             {"investor": investor, "step": self.step, "cost": cost, "run_id": reply.get("id")})
+                             {"investor": investor, "step": self.step, "cost": cost, "run_id": monid.run_id_of(reply)})
                 if not is_empty(reply):
                     self.raw.put(key, raw, {"tool": tool, "investor": investor, "step": self.step})
                     return reply

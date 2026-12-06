@@ -2,9 +2,9 @@
 a field we cannot read stays unknown and is flagged (rule 19)."""
 import re
 
-NAME_KEYS = ("name", "full_name", "fullName", "author", "authorName", "displayName")
+NAME_KEYS = ("name", "full_name", "fullName", "display_name", "author", "authorName", "displayName")
 URL_KEYS = ("linkedin", "linkedinUrl", "linkedin_url", "profileUrl", "profile_url", "url")
-LI_PROFILE = re.compile(r"https?://([a-z]{2,3}\.)?linkedin\.com/in/[A-Za-z0-9\-_%]+/?", re.I)
+LI_PROFILE = re.compile(r"(https?://)?([a-z]{2,3}\.)?linkedin\.com/in/[A-Za-z0-9\-_%]+/?", re.I)
 
 
 def linkedin_profile(value):
@@ -14,7 +14,8 @@ def linkedin_profile(value):
     m = LI_PROFILE.search(value)
     if not m or "/search/" in value:
         return None
-    return m.group(0).rstrip("/").lower()
+    path = m.group(0).lower().split("linkedin.com", 1)[1].rstrip("/")
+    return "https://www.linkedin.com" + path
 
 
 def _name(d):
@@ -60,3 +61,58 @@ def people(output):
 
 def norm_name(n):
     return re.sub(r"[^a-z ]", "", n.lower()).strip()
+
+
+POSITION_KEYS = ("experience", "experiences", "positions", "position_history")
+COMPANY_KEYS = ("company", "company_name", "companyName", "current_company", "organization", "employer")
+C_LEVEL = re.compile(r"\bc[a-z]?o\b|chief|founder|president|chair|managing partner|managing director|owner", re.I)
+
+
+def norm_company(c):
+    c = re.sub(r"\.(com|io|ai|co|vc)$", "", (c or "").strip().lower())
+    c = re.sub(r"\b(inc|llc|ltd|gmbh|bv|sa|ag|plc|corp|corporation|limited)\b\.?", "", c)
+    return re.sub(r"[^a-z0-9]", "", c)
+
+
+def positions(output):
+    """The investor's own positions, from a profile reply: [{"company", "title", "c_level"}]."""
+    found = []
+    stack = [output]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            for k in POSITION_KEYS:
+                if isinstance(x.get(k), list):
+                    for p in x[k]:
+                        if isinstance(p, dict):
+                            comp = next((p[c] for c in COMPANY_KEYS if isinstance(p.get(c), str) and p[c].strip()), None)
+                            if comp:
+                                t = str(p.get("title") or "")
+                                found.append({"company": comp.strip(), "title": t,
+                                              "c_level": bool(C_LEVEL.search(t))})
+                    return found
+            stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
+        elif isinstance(x, list):
+            stack.extend(x)
+    return found
+
+
+def person_companies(record):
+    """Companies a candidate record names for the person. Unknown -> empty (flagged later)."""
+    out = set()
+    stack = [record]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            for k in COMPANY_KEYS:
+                v = x.get(k)
+                if isinstance(v, str) and v.strip():
+                    out.add(v.strip())
+                elif isinstance(v, dict) and isinstance(v.get("name"), str):
+                    out.add(v["name"].strip())
+            h = x.get("headline")
+            if isinstance(h, str):
+                m = re.search(r"\bat\s+(.+?)(?:\s*[|,(]|$)", h)
+                if m:
+                    out.add(m.group(1).strip())
+    return out

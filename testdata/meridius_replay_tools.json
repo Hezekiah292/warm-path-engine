@@ -1,0 +1,8 @@
+{
+  "_note": "Offline replay only. Lists just the endpoints the Meridius raw files hold, with the inputs they were called with, so saved replies can answer. Not a production tools file.",
+  "linkedin_profile": {"provider": "everyinfra", "endpoint": "/linkedin/person_profile", "price": 0.000778,
+                       "input": {"body": {"username": "{linkedin}"}}},
+  "web": {"provider": "tinyfish", "endpoint": "/search", "price": 0.001,
+          "queries": ["{name} net worth", "{firm} partner linkedin", "\"{firm}\" general partner linkedin"],
+          "input": {"queryParams": {"query": "{query}"}}}
+}

@@ -18,5 +18,21 @@ class FakeOpus:
             elif c["invested"]:
                 out.append({"key": c["key"], "decision": "investment_only", "reason": "only investment"})
             else:
-                out.append({"key": c["key"], "decision": "keep", "reason": "personal link"})
+                d = {"key": c["key"], "decision": "keep", "reason": "personal link"}
+                if any("context unknown" in f for f in c.get("flags", [])):
+                    d["position"] = 1
+                out.append(d)
         return "```json\n" + json.dumps({"decisions": out, "merge": merge}) + "\n```"
+
+
+class RecordingOpus(FakeOpus):
+    """Writes which process called the agent, so a test can prove only step 5 did."""
+
+    def __init__(self, log_path):
+        self.log_path = log_path
+
+    def __call__(self, prompt):
+        import os
+        with open(self.log_path, "a") as f:
+            f.write(json.dumps({"pid": os.getpid()}) + "\n")
+        return super().__call__(prompt)
