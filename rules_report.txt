@@ -1,0 +1,88 @@
+Rule  1: TRUE   No step ever waits: own OS process per step, items pass when written
+          TRUE  test_rule_01_steps_are_separate_processes_and_items_stream
+Rule  2: TRUE   600 calls in flight platform-wide; first step first, then most waiting; reset
+          TRUE  test_rule_02_600_in_flight_first_step_then_most_waiting_reset
+          TRUE  test_rule_02_most_waiting_wins
+Rule  3: TRUE   Spend: per-investor cap, 80% per step, last step uses rest, leftover, total budget
+          TRUE  test_rule_03_spend_caps
+          TRUE  test_rule_03_default_cap_is_025
+Rule  4: TRUE   Empty reply: try 3 times, then leave it
+          TRUE  test_rule_04_empty_reply_three_tries
+Rule  5: TRUE   Exact same call answered free; same input never in flight twice
+          TRUE  test_rule_05_same_call_free_and_never_twice_in_flight
+          TRUE  test_rule_05_same_call_never_twice_under_race
+Rule  6: TRUE   Bell: unfinished calls dropped, logged once; ask resume or restart
+          TRUE  test_rule_06_bell_drops_and_logs_once_then_asks
+Rule  7: TRUE   Resume: posted IDs polled, never re-posted; BLOCKED re-sent
+          TRUE  test_rule_07_resume_polls_never_reposts_and_blocked_resent
+Rule  8: TRUE   Restart safety: in-flight calls finish and are saved first
+          TRUE  test_rule_08_restart_after_inflight_saved_keeps_old_run
+          TRUE  test_rule_08_resume_continues_same_run
+Rule  9: TRUE   Low balance pauses all calls and asks once
+          TRUE  test_rule_09_low_balance_pauses_and_asks_once
+Rule 10: TRUE   Code frozen during a run; change only with Approve, loss shown first
+          TRUE  test_rule_10_11_code_lock
+          TRUE  test_rule_10_change_plan_and_user_approve
+Rule 11: TRUE   Code-edit lock on every item; agent-written approval refused
+          TRUE  test_rule_10_11_code_lock
+Rule 12: TRUE   Only the engine code calls Monid
+          TRUE  test_rule_12_only_engine_calls_monid
+Rule 13: TRUE   Price never decides the order of calls or the choice of tool
+          TRUE  test_rule_13_price_never_decides_order
+Rule 14: TRUE   Only intake tools are called; free tools only if approved
+          TRUE  test_rule_14_only_intake_tools_and_free_needs_approval
+Rule 15: TRUE   Best tool per step from past raw replies
+          TRUE  test_rule_15_best_tool_by_names_per_call
+Rule 16: TRUE   Raw replies verbatim, append-only, sealed; secret check before commit
+          TRUE  test_rule_16_raw_sealed_append_only
+          TRUE  test_rule_16_secret_check
+          TRUE  test_rule_16_reader_never_sees_unsealed_reply
+Rule 17: TRUE   One session per client; past runs in their own folders
+          TRUE  test_rule_17_one_session_per_client
+Rule 18: TRUE   Identical rows become one; tied different rows kept
+          TRUE  test_rule_18_identical_rows_one_tied_rows_kept
+Rule 19: TRUE   Unknown data never disqualifies; flagged
+          TRUE  test_rule_19_unknown_flags_never_disqualifies
+Rule 20: TRUE   Output: one-sheet xlsx plus every raw file as JSON
+          TRUE  test_rule_20_one_sheet_xlsx_plus_raw_json
+Rule 21: TRUE   Beats: most qualified first, then more data
+          TRUE  test_rule_21_beats_most_qualified_then_more_data
+Rule 22: TRUE   Merge people who are the same person at the last step
+          TRUE  test_rule_22_merge_same_person
+Rule 23: TRUE   Never invent an answer; ask one short question
+          TRUE  test_rule_23_never_invent_asks_one_question
+Rule 24: TRUE   User asked only at intake, for spend, and at the final question
+          TRUE  test_rule_24_user_asked_only_at_intake_spend_final
+Rule 25: TRUE   Every check reported as TRUE/FALSE
+          TRUE  test_rule_25_report_true_false
+Check  : TRUE   test_build_404_on_post_is_code_error
+Check  : TRUE   test_build_no_real_calls_during_tests
+Check  : TRUE   test_build_real_line_ends_only
+Check  : TRUE   test_change_1_context_unknown_ranked_by_final_step_not_dropped
+Check  : TRUE   test_change_2_positions_mark_invested_and_drive_reviews
+Check  : TRUE   test_change_3_tools_file_entered_at_intake
+Check  : TRUE   test_change_5_endorsements_and_activity_first_two_way_separate_last_50_posts
+Check  : TRUE   test_delivery_three_files_one_sheet_each_plus_raw_and_merge
+Check  : TRUE   test_final_agents_20_at_once_free_agent_takes_next_none_before_step5
+Check  : TRUE   test_full_run_offline
+Check  : TRUE   test_meridius_165_offline_replay
+Check  : TRUE   test_no_agent_only_final_step_gets_an_agent
+Check  : TRUE   test_no_agent_runtime_only_step5_process_calls_the_agent
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[caller.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[extract.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[io.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[ledger.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[monid.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[rawstore.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/step1_intake.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/step2_source.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/step3_sort.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/step4_rank.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/stepb2_raw.py]
+Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[toolstats.py]
+Check  : TRUE   test_partb_finds_candidates_only_in_the_raw_file[AB]
+Check  : TRUE   test_partb_finds_candidates_only_in_the_raw_file[B]
+Check  : TRUE   test_parts_are_independent
+Check  : TRUE   test_parts_no_real_calls
+Check  : TRUE   test_parts_run_offline_all_investors_no_errors[AB]
+Check  : TRUE   test_parts_run_offline_all_investors_no_errors[B]

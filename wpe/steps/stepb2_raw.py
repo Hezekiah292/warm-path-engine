@@ -2,7 +2,7 @@
 web pages (search results, fetched pages), the investor's profile experience, about and
 featured, and Fundable deals. Its only calls go deeper on a relationship already found
 (the "deeper" tool, e.g. reading the page the relationship was found on).
-Code only: no agent, no model.
+Code only.
 """
 import gzip
 import hashlib
