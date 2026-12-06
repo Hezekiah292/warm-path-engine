@@ -65,7 +65,7 @@ def _is_low_balance(code, body):
     return code == 402 or "insufficient balance" in text or "low balance" in text
 
 
-KEY_CLIENT = "hyviva"  # the warm-path Monid key is Hyviva's only
+KEY_CLIENTS = {"hyviva", "meridius"}  # live key: these clients only; tests (fake/replay) any client
 
 
 class WrongClient(Exception):
@@ -79,8 +79,8 @@ def client_of(run_dir):
 
 
 def check_key_client(client):
-    if (client or "").strip().lower() != KEY_CLIENT:
-        raise WrongClient(f"the live Monid key is for Hyviva warm paths only; client {client!r} refused")
+    if (client or "").strip().lower() not in KEY_CLIENTS:
+        raise WrongClient(f"the live Monid key is for Hyviva and Meridius warm paths only; client {client!r} refused")
 
 
 class HttpTransport:
