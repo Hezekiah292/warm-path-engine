@@ -28,6 +28,9 @@ def run(ctx):
             latest.setdefault(inv, {})[item["key"]] = item
             append_jsonl(out, dict(item, type="ranked_person", data=list(data_score(item))))
         elif item["type"] == "investor_done":
-            people = sorted(latest.pop(inv, {}).values(), key=rank_key)
+            allp = latest.pop(inv, {}).values()
+            people = sorted((p for p in allp if p.get("qualifies", True)), key=rank_key)
+            # one-way social only: does not qualify; kept on record, never passed to step 5
             append_jsonl(out, {"type": "investor_ranked", "t": time.time(), "investor": inv,
-                               "order": [p["key"] for p in people], "reason": item.get("reason")})
+                               "order": [p["key"] for p in people], "reason": item.get("reason"),
+                               "not_qualified": sorted(p["key"] for p in allp if not p.get("qualifies", True))})

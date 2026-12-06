@@ -32,7 +32,7 @@ def test_full_run_offline(env):
     people = {(r[0], r[3]) for r in rows[1:]}
     assert ("Ivy Investor", "Two Way") in people
     assert ("Ivy Investor", "Rec Person") in people
-    assert ("Ivy Investor", "No Link Guy") in people
+    assert ("Ivy Investor", "No Link Guy") not in people  # only commented on her post: one-way, does not qualify
     assert not any(p == "Famous Celebrity" for _, p in people)
     assert not any(p == "Portfolio Founder" for _, p in people)
     assert os.path.exists(os.path.join(res["delivery"]["dir"], "investment_only.xlsx"))

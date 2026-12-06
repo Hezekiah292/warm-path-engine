@@ -53,3 +53,25 @@ def test_posts_give_links_not_names_and_comments_carry_reply_counts():
                                       "text": "great", "url": "u", "replies": 1}]
     assert is_chained({"input": {"body": {"url": "{post_url}"}}})
     assert not is_chained({"input": {"body": {"url": "{linkedin}"}}})
+
+
+def test_two_way_across_different_posts_and_one_way_does_not_qualify():
+    from wpe.steps.step3_sort import classify, qualifies
+    inv = {"name": "Ivy", "firm": "Acme"}
+    # Ivy commented on Pat's post (activity) and Pat commented on a different post of Ivy's
+    pat = {"name": "Pat", "evidence": [
+        {"category": "linkedin_comments", "record": {"post_url": "pat-post-1", "text": "great work"}},
+        {"category": "linkedin_post_comments", "record": {"post_url": "ivy-post-7", "comment": "thanks Ivy"}}]}
+    tier, _, _ = classify(pat, inv, set())
+    assert tier == 1 and qualifies(pat, tier)
+    # only Pat commenting on Ivy's post: one-way, does not qualify
+    one = {"name": "Pat", "evidence": [{"category": "linkedin_post_comments", "record": {"comment": "nice"}}]}
+    tier, _, _ = classify(one, inv, set())
+    assert not qualifies(one, tier)
+    # only Ivy reacting to their post: one-way, does not qualify
+    react = {"name": "Q", "evidence": [{"category": "linkedin_reactions", "record": {}}]}
+    assert not qualifies(react, classify(react, inv, set())[0])
+    # one-way social plus a non-social source (e.g. a recommendation) still qualifies on that source
+    rec = {"name": "R", "evidence": [{"category": "linkedin_post_comments", "record": {}},
+                                     {"category": "linkedin_recommendations", "record": {"text": "recommend"}}]}
+    assert qualifies(rec, classify(rec, inv, set())[0])

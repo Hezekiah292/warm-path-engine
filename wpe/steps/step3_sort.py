@@ -32,8 +32,20 @@ RX = {
     "stage": re.compile(r"podcast|panel|webinar|summit|keynote|moderat|\bhost|\bevent", re.I),
     "cofounder": re.compile(r"co-?\s?founder|co-?\s?founded", re.I),
     "invested": re.compile(r"portfolio|invested in|investment in|backed by", re.I),
-    "work": re.compile(r"colleague|coworker|co-worker|our team|at work|hiring", re.I),
+    "work": re.compile(r"\b(?:colleagues?|coworkers?|co-workers?|our team|at work|hiring)\b", re.I),
 }
+
+
+SOCIAL = INV_TO_PERSON | PERSON_TO_INV | {"linkedin_two_way"}
+ONE_WAY = "social media one-way: does not qualify"
+
+
+def qualifies(person, tier):
+    """A social-media interaction qualifies only when it is two-way (tier 1): the investor commented
+    on / replied to / reacted to them AND they commented on / mentioned the investor, on any posts,
+    matched by LinkedIn link. Evidence that is only one-way social activity does not qualify."""
+    cats = {e["category"] for e in person["evidence"]}
+    return tier == 1 or not cats <= SOCIAL
 
 
 def classify(person, investor, held=None):
@@ -123,9 +135,14 @@ def run(ctx):
 
     def emit(inv_id, key, p, inv):
         tier, invested, fl = classify(p, inv, held.get(inv_id))
+        ok = qualifies(p, tier)
+        if not ok:
+            fl = fl + [ONE_WAY]
+        # re-emitted whenever new evidence arrives: a one-way person becomes two-way when the
+        # other direction turns up later (any post); step 4 uses the latest
         append_jsonl(out, {"type": "person", "t": time.time(), "investor": inv_id, "key": key, "name": p["name"],
                            "linkedin": p["linkedin"], "tier": tier, "tier_name": TIER_NAMES[tier],
-                           "invested": invested, "flags": fl, "evidence": p["evidence"]})
+                           "invested": invested, "flags": fl, "evidence": p["evidence"], "qualifies": ok})
 
     def close_if_ready(inv_id):
         with lock:

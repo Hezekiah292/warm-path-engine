@@ -299,14 +299,21 @@ def run(ctx):
         if reply is None:
             return 0
         if cat == "linkedin_post_comments":
+            new = 0
             for c in comments_of(output):
-                if is_investor(c["name"], c["linkedin"], st.inv) or c["replies"] == 0:
+                if is_investor(c["name"], c["linkedin"], st.inv):
+                    continue
+                # person -> investor: they commented on the investor's post. One-way on its own; it is
+                # two-way when the investor commented on / replied to them anywhere (step 3 matches by link)
+                new += emit(st, c["name"], c["linkedin"], "linkedin_post_comments", tool, raw_key,
+                            {"post_url": meta["post_url"], "comment": c["text"], "comment_url": c["url"]})
+                if c["replies"] == 0:
                     continue
                 cu = comment_reply_url(c["url"])
                 if cu:
                     queue(st, "linkedin_replies", {"comment_url": cu, "post_url": meta["post_url"]},
                           dict(meta, comment=c))
-            return 0
+            return new
         if cat == "linkedin_replies":
             c = meta["comment"]
             mine = [r for r in comments_of(output) if is_investor(r["name"], r["linkedin"], st.inv)]
@@ -361,7 +368,7 @@ def run(ctx):
                 append_jsonl(out, {"type": "candidate", "t": time.time(), "investor": st.inv["id"], "name": name,
                                    "linkedin": li, "category": ctype.split("#")[0], "tool": tool,
                                    "raw_key": raw_key, "record": src})
-        if ch is not None and cat in ("linkedin_posts", "linkedin_post_comments"):
+        if ch is not None and cat == "linkedin_posts":
             return  # these only lead to the replies; a dry run is counted on the replies
         with st.lock:
             st.dry[ctype] = 0 if new else st.dry.get(ctype, 0) + 1
