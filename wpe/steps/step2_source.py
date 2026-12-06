@@ -1,5 +1,10 @@
 """Step 2: pull everything, in the user's fill order, per investor.
 
+Endorsements and recommendations (named, with the words said) are warm and skip screening.
+Posts: no names are taken from post text. Their own last 50 posts only give the post links;
+comments on those posts are pulled, then the replies under each comment that has replies.
+A commenter is a two-way candidate only when the investor replied in that thread.
+
 Stops per investor at 500 candidates, at the step cap (80% of the investor's cap),
 or at the bell. A call type stops after 20 calls in a row with 0 new names and
 0 warm-path candidates. Each candidate is written the moment it is found.
@@ -10,7 +15,8 @@ import os
 import threading
 import time
 
-from ..extract import linkedin_profile, norm_name, own_profile, people, positions
+from ..extract import (comment_reply_url, comments_of, endorsements, linkedin_profile, norm_name, own_profile,
+                       people, positions, post_urls)
 from ..io import append_jsonl
 from ..toolstats import order_tools
 from .step1_intake import ACTIVITY_POSTS, POSITION_CATS, SOURCE_ORDER, tools_for
@@ -52,6 +58,8 @@ def plan_calls(inv, a, stats=None, lead_companies=None):
         if (cat == "reviews") != (lead_companies is not None):
             continue
         for ti, spec in enumerate(order_tools(tools_for(cat, a), stats or {})):
+            if is_chained(spec):
+                continue  # pulled from the posts / comments found, never up front
             ctype = f"{cat}#{ti}"
             ctxs = [dict(inv)]
             if cat == "reviews":
@@ -69,6 +77,22 @@ def plan_calls(inv, a, stats=None, lead_companies=None):
                         yield (ci, next(seq)), ctype, None, {"missing": str(e)}, 0.0
                         break
                     yield (ci, next(seq)), ctype, spec["tool"], inp, spec["price"]
+
+
+CHAIN_FIELDS = ("{post_url}", "{comment_url}")
+
+
+def is_chained(spec):
+    import json
+    t = json.dumps(spec.get("input"))
+    return any(f in t for f in CHAIN_FIELDS)
+
+
+def is_investor(name, li, inv):
+    mine = linkedin_profile(inv.get("linkedin") or "")
+    if li and mine:
+        return linkedin_profile(li) == mine
+    return bool(name) and norm_name(name) == norm_name(inv.get("name", ""))
 
 
 def last_posts(output, n=ACTIVITY_POSTS):
@@ -99,6 +123,7 @@ class InvestorState:
         self.lock = threading.Lock()
         self.positions = None
         self.seq = itertools.count(10 ** 6)
+        self.chain = {}  # call key -> what a chained call was made for (post, comment)
 
 
 def run(ctx):
@@ -142,9 +167,82 @@ def run(ctx):
                     st.pending += 1
             cv.notify_all()
 
+    def queue(st, cat, extra, meta):
+        from ..rawstore import call_key
+        ci = SOURCE_ORDER.index(cat)
+        with cv:
+            for ti, spec in enumerate(tools_for(cat, a)):
+                if not is_chained(spec):
+                    continue
+                inp = fill_input(spec, dict(st.inv, **extra))
+                if inp is None:
+                    continue
+                with st.lock:
+                    if st.done:
+                        return
+                    st.chain[call_key(spec["tool"], inp)] = meta
+                    st.pending += 1
+                heapq.heappush(heap, ((st.inv["fit_rank"], ci, next(st.seq)), next(st.seq), st.inv["id"],
+                                      f"{cat}#c{ti}", spec["tool"], inp, spec["price"]))
+            cv.notify_all()
+
+    def emit(st, name, li, cat, tool, raw_key, rec, warm=False):
+        n = norm_name(name)
+        if not n or is_investor(name, li, st.inv):
+            return 0
+        with st.lock:
+            if st.done or len(st.names) >= MAX_CANDIDATES and n not in st.names:
+                return 0
+            is_new = n not in st.names
+            st.names.add(n)
+        row = {"type": "candidate", "t": time.time(), "investor": st.inv["id"], "name": name, "linkedin": li,
+               "category": cat, "tool": tool, "raw_key": raw_key, "record": rec}
+        if warm:
+            row["warm_no_screen"] = True
+        append_jsonl(out, row)
+        return is_new
+
+    def chained(st, ctype, tool, inp, reply, raw_key):
+        """Posts -> comments -> replies. Returns new names, or None when this is no chained step."""
+        cat = ctype.split("#")[0]
+        output = reply.get("output") if reply else None
+        if cat == "linkedin_posts":
+            if reply is not None:
+                for url, n in post_urls(last_posts(output)):
+                    if n != 0:  # unknown count is still pulled
+                        queue(st, "linkedin_post_comments", {"post_url": url}, {"post_url": url})
+            return 0
+        meta = st.chain.get(raw_key)
+        if meta is None:
+            return None
+        if reply is None:
+            return 0
+        if cat == "linkedin_post_comments":
+            for c in comments_of(output):
+                if is_investor(c["name"], c["linkedin"], st.inv) or c["replies"] == 0:
+                    continue
+                cu = comment_reply_url(c["url"])
+                if cu:
+                    queue(st, "linkedin_replies", {"comment_url": cu, "post_url": meta["post_url"]},
+                          dict(meta, comment=c))
+            return 0
+        if cat == "linkedin_replies":
+            c = meta["comment"]
+            mine = [r for r in comments_of(output) if is_investor(r["name"], r["linkedin"], st.inv)]
+            if not mine:
+                return 0
+            return emit(st, c["name"], c["linkedin"], "linkedin_two_way", tool, raw_key,
+                        {"post_url": meta["post_url"], "comment": c["text"], "comment_url": c["url"],
+                         "investor_reply": [r["text"] for r in mine]})
+        return None
+
     def handle(st, ctype, tool, inp, reply, raw_key):
         new = 0
         cat = ctype.split("#")[0]
+        ch = chained(st, ctype, tool, inp, reply, raw_key)
+        if ch is not None:
+            reply = None
+            new = ch
         if reply is not None:
             output = reply.get("output")
             if cat in POSITION_CATS:
@@ -158,10 +256,16 @@ def run(ctx):
                     reply = None
             if reply is not None and cat in POSITION_CATS:
                 take_positions(st, output)
+        warm_names = set()
+        if reply is not None and cat in POSITION_CATS:
+            # endorsements / recommendations: warm, no screening, with the words said
+            for name, li, rec in endorsements(output):
+                warm_names.add(norm_name(name))
+                new += emit(st, name, li, "linkedin_recommendations", tool, raw_key, rec, warm=True)
         if reply is not None:
-            if cat == "linkedin_posts":
-                output = last_posts(output)
             for name, li, src in people(output):
+                if norm_name(name) in warm_names:
+                    continue
                 n = norm_name(name)
                 if not n or n == norm_name(st.inv.get("name", "")):
                     continue
@@ -176,6 +280,8 @@ def run(ctx):
                 append_jsonl(out, {"type": "candidate", "t": time.time(), "investor": st.inv["id"], "name": name,
                                    "linkedin": li, "category": ctype.split("#")[0], "tool": tool,
                                    "raw_key": raw_key, "record": src})
+        if ch is not None and cat in ("linkedin_posts", "linkedin_post_comments"):
+            return  # these only lead to the replies; a dry run is counted on the replies
         with st.lock:
             st.dry[ctype] = 0 if new else st.dry.get(ctype, 0) + 1
             if st.dry[ctype] >= DRY_STOP:

@@ -1,5 +1,6 @@
 """Pull people out of a raw reply, whatever its shape. Nothing is invented:
 a field we cannot read stays unknown and is flagged (rule 19)."""
+import json
 import re
 
 NAME_KEYS = ("name", "full_name", "fullName", "display_name", "author", "authorName", "displayName")
@@ -158,3 +159,103 @@ def own_profile(output, my_link):
     if not keep:
         return None, seen
     return (keep[0] if len(keep) == 1 else keep), seen
+
+
+_CMT = re.compile(r"activity:(\d+)\?commentUrn=urn%3Ali%3Acomment%3A(?:%28|\()activity%3A\1%2C(\d+)(?:%29|\))")
+
+
+def comment_reply_url(url):
+    """The replies tool needs dashCommentUrn; some post_comments sources leave it out.
+    It is built only from the two ids already in the link, else None."""
+    if not isinstance(url, str) or "dashCommentUrn=" in url:
+        return url if isinstance(url, str) else None
+    m = _CMT.search(url)
+    if not m:
+        return None
+    act, cmt = m.groups()
+    return url + f"&dashCommentUrn=urn%3Ali%3Afsd_comment%3A%28{cmt}%2Curn%3Ali%3Aactivity%3A{act}%29"
+
+
+ENDORSED_BY = re.compile(r"Endorsed by (.+?)(?: who | and \d+ other| \(|$)")
+REC_KEYS = {"receivedRecommendations": "recommendation_received", "recommendationsReceived": "recommendation_received",
+            "received_recommendations": "recommendation_received", "recommendations": "recommendation_received",
+            "givenRecommendations": "recommendation_given", "recommendationsGiven": "recommendation_given",
+            "given_recommendations": "recommendation_given"}
+REC_TEXT_KEYS = ("text", "recommendation", "description", "content", "body")
+
+
+def _walk_dicts(x):
+    stack = [x]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, list):
+            stack.extend(reversed(v))
+        elif isinstance(v, dict):
+            yield v
+            stack.extend(reversed([c for c in v.values() if isinstance(c, (list, dict))]))
+
+
+def endorsements(output):
+    """Named endorsers and recommendation writers/receivers with the words actually said.
+    Yields (name, linkedin_or_None, record). Counts with no name are not people."""
+    for d in _walk_dicts(output):
+        skill = d.get("name") if isinstance(d.get("name"), str) else None
+        for key in ("positions", "endorsedBy", "endorsers", "highlightedEndorsers"):
+            vals = d.get(key)
+            if not isinstance(vals, list):
+                continue
+            for e in vals:
+                if isinstance(e, str):
+                    m = ENDORSED_BY.search(e)
+                    if m and "colleague" not in m.group(1) and not re.match(r"\d", m.group(1)):
+                        yield m.group(1).strip(), None, {"kind": "endorsement", "skill": skill, "text": e,
+                                                         "count": d.get("endorsements")}
+                elif key != "positions" and isinstance(e, dict) and _name(e):  # "positions" can be jobs
+                    yield _name(e), _li(e), {"kind": "endorsement", "skill": skill, "text": json.dumps(e)[:400],
+                                             "count": d.get("endorsements")}
+        for key, kind in REC_KEYS.items():
+            recs = d.get(key)
+            if not isinstance(recs, list):
+                continue
+            for r in recs:
+                if not isinstance(r, dict):
+                    continue
+                who, n = None, None
+                for k in ("author", "recommender", "givenBy", "from", "givenTo", "to", "recommendee"):
+                    if isinstance(r.get(k), dict) and _name(r[k]):
+                        who = r[k]
+                        break
+                    if isinstance(r.get(k), str) and r[k].strip():
+                        n = r[k].strip()
+                        break
+                n = n or (_name(who) if who else _name(r))
+                if not n:
+                    continue
+                li = (_li(who) if who else None) or _li(r) or linkedin_profile(
+                    r.get("givenToLink") or r.get("givenByLink") or r.get("authorLink"))
+                text = next((r[k] for k in REC_TEXT_KEYS if isinstance(r.get(k), str) and r[k].strip()), None)
+                yield n, li, {"kind": kind, "text": text, "relationship": r.get("relationship") or r.get("caption")}
+
+
+def comments_of(output):
+    """Comment items with actor name/link, text, url and reply count."""
+    for d in _walk_dicts(output):
+        actor = d.get("actor") if isinstance(d.get("actor"), dict) else (
+            d.get("author") if isinstance(d.get("author"), dict) else None)
+        if actor is None or not _name(actor):
+            continue
+        text = d.get("commentary") or d.get("text") or d.get("comment")
+        eng = d.get("engagement") if isinstance(d.get("engagement"), dict) else {}
+        yield {"name": _name(actor), "linkedin": _li(actor), "text": text, "url": d.get("url"),
+               "replies": eng.get("comments", d.get("replies_count", d.get("repliesCount")))}
+
+
+def post_urls(output):
+    """Post links from the investor's own posts reply, with their comment counts (None = unknown)."""
+    out = []
+    for d in _walk_dicts(output):
+        u = d.get("url") or d.get("postUrl") or d.get("post_url")
+        if isinstance(u, str) and ("/posts/" in u or "activity" in u or "/feed/update/" in u):
+            eng = d.get("engagement") if isinstance(d.get("engagement"), dict) else {}
+            out.append((u, eng.get("comments", d.get("comments_count", d.get("commentsCount")))))
+    return out

@@ -34,6 +34,8 @@ For every candidate decide exactly one of: keep, drop, investment_only.
 Unknown or missing data is never a reason to drop: flag it instead.
 Candidates whose flags include "%s" are never dropped for that: if you keep them, give each
 a "position" (1 = first) in the final kept list; everyone else keeps the given order.
+Candidates with "warm_no_screen" are named endorsements/recommendations: they are kept
+whatever you decide; only merge them.
 Also list groups of keys that are the same person (merge).
 Reply with JSON only:
 {"decisions":[{"key":..., "decision":..., "reason":..., "flags":[...], "position": n}], "merge":[[key, key, ...]]}
@@ -82,6 +84,11 @@ def apply_decisions(people, result):
     dec = {d["key"]: d for d in result.get("decisions", [])}
     for p in sorted(by_key.values(), key=lambda p: order[p["key"]]):
         d = dec.get(p["key"])
+        if any(e.get("warm_no_screen") for e in p["evidence"]):
+            # named endorsement / recommendation: warm, never screened out
+            p["flags"] = p.get("flags", []) + ["endorsement/recommendation: warm, not screened"]
+            keep.append(p)
+            continue
         if d is None:
             p["flags"] = p.get("flags", []) + ["no decision from filter: kept, unknown"]
             keep.append(p)  # rule 19: unknown never disqualifies
@@ -200,7 +207,8 @@ def run(ctx, agent=None):
             return
         slim = [{"key": p["key"], "name": p["name"], "linkedin": p["linkedin"], "tier": p["tier_name"],
                  "flags": p.get("flags", []), "invested": p["invested"],
-                 "evidence": [e.get("record") for e in p["evidence"]][:40]} for p in union]
+                 "evidence": [e.get("record") for e in p["evidence"]][:40],
+                 "warm_no_screen": any(e.get("warm_no_screen") for e in p["evidence"])} for p in union]
         others = [t for t in targets if t != inv.get("name")]
         text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps({k: v for k, v in inv.items() if not k.startswith("_")}),
                                json.dumps(others), json.dumps(slim)))

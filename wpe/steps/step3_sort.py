@@ -41,7 +41,8 @@ def classify(person, investor, held=None):
     cats = {e["category"] for e in person["evidence"]}
     text = " ".join(str(e.get("record", "")) for e in person["evidence"])
     flags = []
-    two_way = bool(cats & INV_TO_PERSON) and bool(cats & PERSON_TO_INV)
+    # the investor replied under this person's comment on their own post = two-way
+    two_way = bool(cats & INV_TO_PERSON) and bool(cats & PERSON_TO_INV) or "linkedin_two_way" in cats
     if two_way and RX["work"].search(text):
         two_way = False
     elif two_way:
@@ -95,6 +96,8 @@ class Book:
         if p is None:
             p = self.people[key] = {"name": c["name"], "linkedin": c["linkedin"], "evidence": []}
         ev = {k: c[k] for k in ("category", "tool", "raw_key", "record")}
+        if c.get("warm_no_screen"):
+            ev["warm_no_screen"] = True
         if ev not in p["evidence"]:  # a replayed (cached) reply adds nothing new
             p["evidence"].append(ev)
         return key, p
