@@ -28,7 +28,9 @@ def _sheet(path, rows, title):
     ws = wb.active
     ws.title = title
     ws.append(COLUMNS)
+    from .step1_intake import LABELS
     for r in rows:
+        r = dict(r, sources=[LABELS.get(x, x) for x in r.get("sources") or []])  # labelled sections
         ws.append([", ".join(map(str, v)) if isinstance(v, list) else v for v in (r.get(c) for c in COLUMNS)])
     wb.save(path)
 

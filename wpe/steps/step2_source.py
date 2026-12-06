@@ -18,6 +18,7 @@ import time
 from ..extract import (comment_reply_url, comments_of, endorsements, linkedin_profile, norm_name, own_profile,
                        people, positions, post_urls)
 from ..io import append_jsonl
+from .stepb2_raw import cue_names
 from ..toolstats import order_tools
 from .step1_intake import ACTIVITY_POSTS, POSITION_CATS, SOURCE_ORDER, tools_for
 
@@ -50,6 +51,15 @@ def fill_input(spec, ctx):
         return None
 
 
+def fill_ctx(inv, **extra):
+    """Investor fields a tool input may use, plus first/last name."""
+    parts = (inv.get("name") or "").split()
+    li = linkedin_profile(inv.get("linkedin") or "")
+    if li:  # the investor's own link, always in one standard form (https://www.linkedin.com/in/...)
+        inv = dict(inv, linkedin=li)
+    return dict(inv, first=parts[0] if parts else "", last=parts[-1] if len(parts) > 1 else "", **extra)
+
+
 def plan_calls(inv, a, stats=None, lead_companies=None):
     """Yield (order, calltype_id, tool, input, price) in the user's fill order.
     Reviews are planned only once the investor's positions are known (lead_companies)."""
@@ -61,7 +71,7 @@ def plan_calls(inv, a, stats=None, lead_companies=None):
             if is_chained(spec):
                 continue  # pulled from the posts / comments found, never up front
             ctype = f"{cat}#{ti}"
-            ctxs = [dict(inv)]
+            ctxs = [fill_ctx(inv)]
             if cat == "reviews":
                 ctxs = [dict(inv, item=v, company=v) for v in lead_companies]
             if spec.get("queries"):
@@ -79,7 +89,26 @@ def plan_calls(inv, a, stats=None, lead_companies=None):
                     yield (ci, next(seq)), ctype, spec["tool"], inp, spec["price"]
 
 
-CHAIN_FIELDS = ("{post_url}", "{comment_url}")
+CHAIN_FIELDS = ("{post_url}", "{comment_url}", "{page_url}")
+
+
+def search_results(output):
+    """(url, title, snippet) for every search hit, whatever the reply's shape."""
+    from ..extract import _walk_dicts
+    for d in _walk_dicts(output):
+        u = d.get("url") or d.get("link") or d.get("href")
+        if isinstance(u, str) and u.startswith("http"):
+            yield u, str(d.get("title") or ""), str(d.get("snippet") or d.get("description") or d.get("body") or "")
+
+
+def page_text(output):
+    from ..extract import _walk_dicts
+    out = [output] if isinstance(output, str) else []
+    for d in _walk_dicts(output):
+        for k in ("content", "markdown", "text", "html"):
+            if isinstance(d.get(k), str):
+                out.append(d[k])
+    return "\n".join(out)
 
 
 def is_chained(spec):
@@ -109,6 +138,30 @@ def last_posts(output, n=ACTIVITY_POSTS):
                 if inner is not v:
                     return dict(output, **{k: inner})
     return output
+
+
+class RawFirst:
+    """What the saved raw file already holds: the investor's profile (by their own link)
+    and web searches (by the exact query text)."""
+
+    def __init__(self, path):
+        from .stepb2_raw import Index, load_rows
+        idx = Index(load_rows(path))
+        self.profiles = idx.profiles
+        self.searches = {}
+        for r in idx.searches:
+            self.searches.setdefault(" ".join(r["output"]["query"].lower().split()), r)
+
+    def answer(self, cat, inv, inp):
+        if cat == "linkedin_profile":
+            return self.profiles.get(linkedin_profile(inv.get("linkedin") or ""))
+        if cat in ("web", "industry"):
+            for part in (inp or {}).values():
+                if isinstance(part, dict):
+                    q = part.get("q") or part.get("query")
+                    if isinstance(q, str):
+                        return self.searches.get(" ".join(q.lower().split()))
+        return None
 
 
 class InvestorState:
@@ -174,7 +227,7 @@ def run(ctx):
             for ti, spec in enumerate(tools_for(cat, a)):
                 if not is_chained(spec):
                     continue
-                inp = fill_input(spec, dict(st.inv, **extra))
+                inp = fill_input(spec, fill_ctx(st.inv, **extra))
                 if inp is None:
                     continue
                 with st.lock:
@@ -212,9 +265,37 @@ def run(ctx):
                     if n != 0:  # unknown count is still pulled
                         queue(st, "linkedin_post_comments", {"post_url": url}, {"post_url": url})
             return 0
+        if cat in ("web", "industry"):
+            if reply is not None:
+                from .stepb2_raw import _li_title_name
+                me = norm_name(st.inv.get("name", ""))
+                mine = linkedin_profile(st.inv.get("linkedin") or "")
+                new = 0
+                for url, title, snip in search_results(output):
+                    li = linkedin_profile(url)
+                    if li and li != mine:  # a LinkedIn profile among the results
+                        n = _li_title_name(title)
+                        if n:
+                            new += emit(st, n, li, cat, tool, raw_key, {"url": url, "title": title, "snippet": snip})
+                        continue
+                    text = f"{title} {snip}"
+                    if me and me in norm_name(text):
+                        for name, ctxt in cue_names(text):
+                            new += emit(st, name, None, cat, tool, raw_key, {"url": url, "text": ctxt})
+                        queue(st, "industry_page", {"page_url": url}, {"page_url": url, "from": cat})
+                return new
+            return 0
         meta = st.chain.get(raw_key)
         if meta is None:
             return None
+        if cat == "industry_page":
+            text = page_text(output)
+            new = 0
+            if reply is not None and st.inv.get("name") and st.inv["name"] in text:
+                for name, ctxt in cue_names(text):
+                    new += emit(st, name, None, meta.get("from", "industry"), tool, raw_key,
+                                {"url": meta["page_url"], "text": ctxt})
+            return new
         if reply is None:
             return 0
         if cat == "linkedin_post_comments":
@@ -290,6 +371,23 @@ def run(ctx):
         if full:
             finish(st, "500 candidates")
 
+    raw_path = a.get("raw_calls") or (a.get("partb") or {}).get("raw_calls")
+    raw_idx = RawFirst(raw_path) if raw_path else None
+
+    def from_raw(st, ctype, inp):
+        """Raw data first: a call the saved raw file already answers is never made."""
+        if raw_idx is None:
+            return None
+        row = raw_idx.answer(ctype.split("#")[0], st.inv, inp)
+        if row is None:
+            return None
+        from .stepb2_raw import raw_key as src_key
+        key = src_key(row)
+        if ctx.caller.raw.get(key) is None:
+            import json as _j
+            ctx.caller.raw.put(key, _j.dumps(row).encode(), {"tool": "saved-raw", "investor": st.inv["id"]})
+        return {"output": row.get("output")}, key
+
     def worker():
         from ..rawstore import call_key
         while True:
@@ -309,6 +407,10 @@ def run(ctx):
                                                                      "stage": "not_started"})
                     continue
                 ctx.check_code()
+                got = from_raw(st, ctype, inp)
+                if got is not None:
+                    handle(st, ctype, "saved-raw", inp, got[0], got[1])
+                    continue
                 reply = ctx.caller.call(inv_id, tool, inp, price)
                 if reply is None and not ctx.ledger.bell_rang():
                     snap = ctx.ledger.snapshot()
@@ -335,6 +437,10 @@ def run(ctx):
             continue
         st = states[inv["id"]] = InvestorState(inv)
         ctx.ledger.open_investor(inv["id"], a["cost_cap"])
+        if raw_idx is not None:  # raw data first: the saved profile (positions, about, featured)
+            got = from_raw(st, "linkedin_profile#raw", None)
+            if got is not None:
+                handle(st, "linkedin_profile#raw", "saved-raw", None, got[0], got[1])
         n = 0
         with cv:
             for order, ctype, tool, inp, price in plan_calls(inv, a, ctx.tool_stats):

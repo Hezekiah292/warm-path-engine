@@ -1,0 +1,354 @@
+[
+ {
+  "name": "Christian Leikert",
+  "firm": "Carma Fund",
+  "linkedin": "https://linkedin.com/in/christian-leikert-5aa74b6",
+  "fit": 1000,
+  "raw_items": 3
+ },
+ {
+  "name": "Satvik Dasariraju",
+  "firm": "age1",
+  "linkedin": "https://linkedin.com/in/satvik-dasariraju",
+  "fit": 999,
+  "raw_items": 2
+ },
+ {
+  "name": "Debora Dumont",
+  "firm": "Bioqube Ventures",
+  "linkedin": "https://be.linkedin.com/in/deboradumont",
+  "fit": 998,
+  "raw_items": 1
+ },
+ {
+  "name": "Peter Parker",
+  "firm": "Mission BioCapital",
+  "linkedin": "https://www.linkedin.com/in/peter-parker-20390315",
+  "fit": 997,
+  "raw_items": 1
+ },
+ {
+  "name": "Tomotaka Goji",
+  "firm": "UTEC",
+  "linkedin": "https://www.linkedin.com/in/tommygojiphd",
+  "fit": 996,
+  "raw_items": 1
+ },
+ {
+  "name": "Sonali De Rycker",
+  "firm": "Accel",
+  "linkedin": "https://uk.linkedin.com/in/sonaliderycker",
+  "fit": 995,
+  "raw_items": 16
+ },
+ {
+  "name": "Alexandra Cantley",
+  "firm": "Polaris Partners",
+  "linkedin": "https://linkedin.com/in/alexandra-cantley-3425a094",
+  "fit": 994,
+  "raw_items": 9
+ },
+ {
+  "name": "Marianne Mertens",
+  "firm": "Apollo Health Ventures",
+  "linkedin": "https://www.linkedin.com/in/dr-marianne-mertens-6a042a32",
+  "fit": 993,
+  "raw_items": 7
+ },
+ {
+  "name": "Ketan Patel",
+  "firm": "F-Prime Capital",
+  "linkedin": "https://www.linkedin.com/in/ketan-patel-27579a8",
+  "fit": 992,
+  "raw_items": 6
+ },
+ {
+  "name": "Matthias Van Woensel",
+  "firm": "Droia Ventures",
+  "linkedin": "https://www.linkedin.com/in/matthias-van-woensel-b7967256",
+  "fit": 991,
+  "raw_items": 4
+ },
+ {
+  "name": "Samir Kaul",
+  "firm": "Khosla Ventures",
+  "linkedin": "https://linkedin.com/in/samir-kaul-9227b64",
+  "fit": 990,
+  "raw_items": 3,
+  "x_handle": "SamirKaul1"
+ },
+ {
+  "name": "James Fickel",
+  "firm": "Starbloom Capital",
+  "linkedin": "https://linkedin.com/in/james-fickel-4a971169",
+  "fit": 989,
+  "raw_items": 3
+ },
+ {
+  "name": "Dima Kuzmin",
+  "firm": "4BIO",
+  "linkedin": "https://www.linkedin.com/in/kuzmindmitry",
+  "fit": 988,
+  "raw_items": 2
+ },
+ {
+  "name": "R. Jacob Vogelstein; George C. Petrocheilos",
+  "firm": "Catalio Capital Management",
+  "linkedin": "https://www.linkedin.com/in/r-jacob-vogelstein; https://www.linkedin.com/in/georgepetrocheilos/ (unverified)",
+  "fit": 987,
+  "raw_items": 2
+ },
+ {
+  "name": "Josh Wolfe",
+  "firm": "Lux Capital",
+  "linkedin": "https://www.linkedin.com/in/josh-wolfe-7883",
+  "fit": 986,
+  "raw_items": 2
+ },
+ {
+  "name": "Joshua Resnick",
+  "firm": "RA Capital Management",
+  "linkedin": "https://linkedin.com/in/joshuaresnick",
+  "fit": 985,
+  "raw_items": 2
+ },
+ {
+  "name": "Sebasti\u00e1n Chiavenna",
+  "firm": "Criteria Bio Ventures",
+  "linkedin": "https://linkedin.com/in/sebastianchiavenna",
+  "fit": 984,
+  "raw_items": 1
+ },
+ {
+  "name": "fred eshelman",
+  "firm": "Eshelman Ventures, LLC",
+  "linkedin": "https://www.linkedin.com/in/fred-eshelman-b7223247",
+  "fit": 983,
+  "raw_items": 1
+ },
+ {
+  "name": "Geert-Jan Mulder",
+  "firm": "Forbion",
+  "linkedin": "https://linkedin.com/in/geert-jan-mulder-2897026b",
+  "fit": 982,
+  "raw_items": 1
+ },
+ {
+  "name": "Holly Maloney",
+  "firm": "General Catalyst",
+  "linkedin": "https://linkedin.com/in/holly-maloney-7365847",
+  "fit": 981,
+  "raw_items": 1,
+  "instagram": "hollsmaloney"
+ },
+ {
+  "name": "Janne Juhola",
+  "firm": "Innovestor",
+  "linkedin": "https://linkedin.com/in/janne-juhola-5215aa4",
+  "fit": 980,
+  "raw_items": 1
+ },
+ {
+  "name": "Jean-Francois Rivassou",
+  "firm": "Kurma Partners",
+  "linkedin": "https://linkedin.com/in/jean-francois-rivassou-72314a",
+  "fit": 979,
+  "raw_items": 1
+ },
+ {
+  "name": "Harry Robb",
+  "firm": "Lifespan Vision Ventures",
+  "linkedin": "https://linkedin.com/in/harry-robb",
+  "fit": 978,
+  "raw_items": 1
+ },
+ {
+  "name": "Zal Bilimoria",
+  "firm": "Refactor Capital",
+  "linkedin": "https://www.linkedin.com/in/zalzally",
+  "fit": 977,
+  "raw_items": 1
+ },
+ {
+  "name": "Stephen Page",
+  "firm": "SFC Capital",
+  "linkedin": "https://linkedin.com/in/stephenroypage",
+  "fit": 976,
+  "raw_items": 1
+ },
+ {
+  "name": "Carlo Rizzuto",
+  "firm": "Versant Ventures",
+  "linkedin": "https://linkedin.com/in/carlorizzuto",
+  "fit": 975,
+  "raw_items": 1
+ },
+ {
+  "name": "Josh Kopelman",
+  "firm": "First Round Capital",
+  "linkedin": "https://linkedin.com/in/jkopelman",
+  "fit": 974,
+  "raw_items": 0
+ },
+ {
+  "name": "Michael Greve",
+  "firm": "Kizoo Technology Ventures",
+  "linkedin": "https://linkedin.com/in/migreve",
+  "fit": 973,
+  "raw_items": 0
+ },
+ {
+  "name": "Galym Imanbayev, MD",
+  "firm": "Lightspeed Venture Partners",
+  "linkedin": "https://linkedin.com/in/galymimanbayev",
+  "fit": 972,
+  "raw_items": 0
+ },
+ {
+  "name": "Vincent Ossipow",
+  "firm": "Omega Funds",
+  "linkedin": "https://linkedin.com/in/vincent-ossipow-biotech",
+  "fit": 971,
+  "raw_items": 0
+ },
+ {
+  "name": "Kathy Chiu",
+  "firm": "Deepwork Capital",
+  "linkedin": "https://linkedin.com/in/kathy-chiu-a188631",
+  "fit": 970,
+  "raw_items": 6
+ },
+ {
+  "name": "Santi Dominguez",
+  "firm": "Bio&Tech Smart Capital",
+  "linkedin": "https://www.linkedin.com/in/santi-dominguez-981b691b",
+  "fit": 969,
+  "raw_items": 3
+ },
+ {
+  "name": "Karl R. Pfleger",
+  "firm": "Karl R. Pfleger",
+  "linkedin": "https://linkedin.com/in/karl-r-pfleger",
+  "fit": 968,
+  "raw_items": 3
+ },
+ {
+  "name": "Rajat Malhotra",
+  "firm": "Wren Capital",
+  "linkedin": "https://linkedin.com/in/rajat-malhotra-wrencapital",
+  "fit": 967,
+  "raw_items": 3
+ },
+ {
+  "name": "Shahram Seyedin-Noor",
+  "firm": "Civilization Ventures",
+  "linkedin": "https://linkedin.com/in/shahramseyedinnoor",
+  "fit": 966,
+  "raw_items": 2
+ },
+ {
+  "name": "Paul Kudlow, MD, PhD",
+  "firm": "North South Ventures",
+  "linkedin": "https://linkedin.com/in/paulkudlow",
+  "fit": 965,
+  "raw_items": 2
+ },
+ {
+  "name": "Manish Chamoli",
+  "firm": "LongGame Ventures",
+  "linkedin": "https://www.linkedin.com/in/manishchamoli",
+  "fit": 964,
+  "raw_items": 1
+ },
+ {
+  "name": "Griffin Howard",
+  "firm": "Quiet Capital",
+  "linkedin": "https://www.linkedin.com/in/griffinh",
+  "fit": 963,
+  "raw_items": 1
+ },
+ {
+  "name": "Adam Goulburn",
+  "firm": "Dimension",
+  "linkedin": "https://www.linkedin.com/in/adam-goulburn-52421027",
+  "fit": 962,
+  "raw_items": 0
+ },
+ {
+  "name": "Sebastian Brunemeier",
+  "firm": "Healthspan Capital",
+  "linkedin": "https://linkedin.com/in/sebastianlongbio",
+  "fit": 961,
+  "raw_items": 0
+ },
+ {
+  "name": "Garri Zmudze",
+  "firm": "LongeVC",
+  "linkedin": "https://linkedin.com/in/garri-zmudze-982a48138",
+  "fit": 960,
+  "raw_items": 0
+ },
+ {
+  "name": "Tom Haywood, CFA",
+  "firm": "24 Haymarket",
+  "linkedin": "https://www.linkedin.com/in/tomhaywood",
+  "fit": 959,
+  "raw_items": 10
+ },
+ {
+  "name": "Delian Asparouhov",
+  "firm": "Founders Fund",
+  "linkedin": "https://linkedin.com/in/delian-asparouhov-87447742",
+  "fit": 958,
+  "raw_items": 7
+ },
+ {
+  "name": "Francesco Perticarari",
+  "firm": "Silicon Roundabout Ventures",
+  "linkedin": "https://uk.linkedin.com/in/fperticarari",
+  "fit": 957,
+  "raw_items": 3
+ },
+ {
+  "name": "Alexander Kielland",
+  "firm": "Sound Bioventures",
+  "linkedin": "https://linkedin.com/in/akielland",
+  "fit": 956,
+  "raw_items": 3
+ },
+ {
+  "name": "Martin Koppel",
+  "firm": "2C Ventures",
+  "linkedin": "https://ee.linkedin.com/in/martinkoppel",
+  "fit": 955,
+  "raw_items": 2
+ },
+ {
+  "name": "Ricardo Perdig\u00e3o Henriques",
+  "firm": "Biovance Capital",
+  "linkedin": "https://linkedin.com/in/ricardoph",
+  "fit": 954,
+  "raw_items": 1
+ },
+ {
+  "name": "Ian Rountree",
+  "firm": "Cantos",
+  "linkedin": "https://linkedin.com/in/ianrountree",
+  "fit": 953,
+  "raw_items": 1
+ },
+ {
+  "name": "Omri Amirav-Drory",
+  "firm": "NFX",
+  "linkedin": "https://linkedin.com/in/omri-amirav-drory-50572727",
+  "fit": 952,
+  "raw_items": 1
+ },
+ {
+  "name": "Srini Akkaraju",
+  "firm": "Samsara BioCapital",
+  "linkedin": "https://www.linkedin.com/in/srini-akkaraju-bb0176",
+  "fit": 951,
+  "raw_items": 1
+ }
+]

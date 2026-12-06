@@ -58,4 +58,39 @@ def test_part_with_nobody_does_not_kill_an_agent():
     from wpe.steps import step5_filter
     src = inspect.getsource(step5_filter.run)
     assert 'next((lst[0]["_inv"] for lst in got.values() if lst), None)' in src
-    assert "never lose an agent silently" in src
+    assert "never lose an agent or an investor silently" in src
+
+
+def test_opus_failing_never_loses_an_investor(tmp_path, monkeypatch):
+    """Opus fails every time: the investor's people are still written (kept, flagged), nothing lost."""
+    import json as _j
+    import os as _o
+    from wpe.io import append_jsonl, read_jsonl
+    from wpe.steps import step5_filter
+    monkeypatch.setattr(step5_filter, "AGENT_RETRY_WAIT", 0.0)
+    rd = str(tmp_path)
+    inv = {"id": "inv0001", "name": "Ivy", "linkedin": "https://www.linkedin.com/in/ivy", "fit_rank": 1}
+    append_jsonl(_o.path.join(rd, "s1_investors.jsonl"), inv)
+    append_jsonl(_o.path.join(rd, "s4_ranked.jsonl"), {"type": "ranked_person", "investor": "inv0001", "key": "k1",
+                 "name": "Pat", "linkedin": "https://www.linkedin.com/in/pat", "tier": 2, "tier_name": "t",
+                 "invested": False, "flags": [], "evidence": [{"category": "web", "record": {}}]})
+    append_jsonl(_o.path.join(rd, "s4_ranked.jsonl"), {"type": "investor_ranked", "investor": "inv0001",
+                                                      "order": ["k1"], "t": 0})
+    open(_o.path.join(rd, "s4.done"), "w").close()
+
+    def broken(prompt):
+        raise RuntimeError("no key")
+
+    class Ctx:
+        run_dir = rd
+        intake = {"warm_paths_per_target": 5}
+        agent = None
+
+        def check_code(self):
+            pass
+
+    step5_filter.run(Ctx(), agent=broken)
+    rows = [r for r in read_jsonl(_o.path.join(rd, "s5_final.jsonl")) if r.get("type") == "row"]
+    assert any(r["person"] == "Pat" for r in rows)
+    assert len(read_jsonl(_o.path.join(rd, "agent_failures.jsonl"))) == 2
+    assert not read_jsonl(_o.path.join(rd, "errors.jsonl"))

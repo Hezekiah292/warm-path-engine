@@ -21,7 +21,7 @@ TD = os.path.join(ROOT, "testdata", "meridius")
 COLUMNS = {"name": "Contact", "firm": "Investor", "linkedin": "LinkedIn", "fit": "Score"}
 
 
-def main(out, mode="B"):
+def main(out, mode="B", bell_in=900, resume_after=None):
     os.makedirs(out, exist_ok=True)
     for k in ("MONID_API_KEY", "ANTHROPIC_API_KEY"):
         os.environ.pop(k, None)
@@ -38,17 +38,21 @@ def main(out, mode="B"):
     try:
         rd = s.new_run()
         answers = {"warm_paths_per_target": 5, "cost_cap": 0.25, "total_budget": 100.0, "budget_signed": True,
-                   "bell_time": time.time() + 900, "tools": t, "free_tools_approved": [],
+                   "bell_time": time.time() + bell_in, "tools": t, "free_tools_approved": [],
                    "parts": list(mode),
                    "partb": {"raw_calls": os.path.join(TD, "all_calls.jsonl.gz"),
                              "investors": os.path.join(TD, "qualified_investors.json"), "columns": COLUMNS}}
         t0 = time.time()
         res = run.start(rd, inv_a, answers, lambda q: "no" if "invested" in q else None,
                         "fake:" + sc, FakeOpus(), workers=100)
+        if res["status"] == "bell" and resume_after is not None:  # forced stop, then resume
+            res = run.after_bell(rd, lambda q: "resume" if "Resume" in q else ("no" if "invested" in q else None),
+                                 time.time() + resume_after, "fake:" + sc, FakeOpus(), workers=100)
+            res["resumed"] = True
         secs = time.time() - t0
     finally:
         s.close()
-    rep = {"mode": mode, "status": res["status"], "seconds": round(secs, 1), "fake_calls": len(posts(state)),
+    rep = {"mode": mode, "status": res["status"], "resumed": bool(res.get("resumed")), "seconds": round(secs, 1), "fake_calls": len(posts(state)),
            "real_calls": 0, "spent_fake": round(res["ledger"]["total_spent"], 4), "errors": res.get("errors", []), "parts": {}}
     for label, d in run.part_dirs(rd, list(mode)):
         cands = read_jsonl(os.path.join(d, "s2_candidates.jsonl"))

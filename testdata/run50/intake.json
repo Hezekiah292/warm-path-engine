@@ -1,0 +1,5 @@
+{"warm_paths_per_target": 30, "cost_cap": 0.25, "total_budget": 12.5, "budget_signed": true,
+ "bell_minutes": 30, "tools_file": "/home/user/warm-path-engine/tools/default_tools.json", "free_tools_approved": [],
+ "parts": ["A", "B"],
+ "partb": {"raw_calls": "/home/user/warm-path-engine/testdata/meridius/all_calls.jsonl.gz",
+           "investors": "/home/user/warm-path-engine/testdata/run50/investors.json"}}

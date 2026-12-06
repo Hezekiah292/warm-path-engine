@@ -19,6 +19,8 @@ from .step3_sort import CONTEXT_UNKNOWN
 
 STEP = "s5"
 MODEL = "claude-opus-5-5"
+AGENT_TRIES = 3  # 2 Opus tries, then rows are written unfiltered (never lost)
+AGENT_RETRY_WAIT = 2.0
 AGENTS = 20  # Opus agents at the same time per session, all started by code at step 5
 DECISIONS = {"keep", "drop", "investment_only"}
 DROP_REASONS = {"no_two_way_sign", "register_investor", "register_other_target",
@@ -185,11 +187,19 @@ def run(ctx, agent=None):
             ikey, got = item
             append_jsonl(log, {"event": "start", "agent": n, "investor": ikey, "t": time.time()})
             try:
-                work(ikey, got)
-            except Exception as e:  # never lose an agent silently: log it, keep the agent working
-                import traceback
-                append_jsonl(os.path.join(ctx.run_dir, "errors.jsonl"),
-                             {"step": "s5", "investor": ikey, "error": repr(e), "trace": traceback.format_exc()})
+                for attempt in range(AGENT_TRIES):
+                    try:
+                        work(ikey, got, use_agent=attempt < AGENT_TRIES - 1)
+                        break
+                    except Exception as e:  # never lose an agent or an investor silently
+                        import traceback
+                        append_jsonl(os.path.join(ctx.run_dir, "agent_failures.jsonl"),
+                                     {"investor": ikey, "attempt": attempt + 1, "error": repr(e),
+                                      "trace": traceback.format_exc()})
+                        time.sleep(AGENT_RETRY_WAIT)
+                else:
+                    append_jsonl(os.path.join(ctx.run_dir, "errors.jsonl"),
+                                 {"step": "s5", "investor": ikey, "error": "rows not written"})
             finally:
                 append_jsonl(log, {"event": "end", "agent": n, "investor": ikey, "t": time.time()})
 
@@ -203,7 +213,7 @@ def run(ctx, agent=None):
         append_jsonl(log, {"event": "waiting", "investor": ikey, "t": time.time()})
         waiting.put((ikey, got))
 
-    def work(ikey, got):
+    def work(ikey, got, use_agent=True):
         union = sorted([p for lst in got.values() for p in lst], key=rank_key)
         inv = next((lst[0]["_inv"] for lst in got.values() if lst), None)  # a part may have found nobody
         if not union:
@@ -214,10 +224,15 @@ def run(ctx, agent=None):
                  "evidence": [e.get("record") for e in p["evidence"]][:40],
                  "warm_no_screen": any(e.get("warm_no_screen") for e in p["evidence"])} for p in union]
         others = [t for t in targets if t != inv.get("name")]
-        text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps({k: v for k, v in inv.items() if not k.startswith("_")}),
-                               json.dumps(others), json.dumps(slim)))
-        append_jsonl(os.path.join(ctx.run_dir, "s5_agent_raw.jsonl"), {"investor": ikey, "text": text})
-        result = _parse(text)
+        if use_agent:
+            text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps({k: v for k, v in inv.items() if not k.startswith("_")}),
+                                   json.dumps(others), json.dumps(slim)))
+            append_jsonl(os.path.join(ctx.run_dir, "s5_agent_raw.jsonl"), {"investor": ikey, "text": text})
+            result = _parse(text)
+        else:  # Opus failed every try: nobody is lost; all kept, flagged "no decision from filter"
+            result = {"decisions": [], "merge": []}
+            append_jsonl(os.path.join(ctx.run_dir, "flags.jsonl"),
+                         {"investor": ikey, "flag": "final filter failed: everyone kept unfiltered"})
         views = [(label, [p for p in union if p["_part"] == label]) for label in sorted(got)]
         views.append(("merged", union))
         for label, ps in views:

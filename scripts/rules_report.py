@@ -22,7 +22,7 @@ RULES = {
     11: "Code-edit lock on every item; agent-written approval refused",
     12: "Only the engine code calls Monid",
     13: "Price never decides the order of calls or the choice of tool",
-    14: "Only intake tools are called; free tools only if approved",
+    14: "Only intake tools are called; no $0 tools at all (user, 6 Dec)",
     15: "Best tool per step from past raw replies",
     16: "Raw replies verbatim, append-only, sealed; secret check before commit",
     17: "One session per client; past runs in their own folders",

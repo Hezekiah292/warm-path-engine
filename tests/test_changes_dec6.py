@@ -54,8 +54,10 @@ def test_change_3_tools_file_entered_at_intake(tmp_path):
 
 def test_change_5_endorsements_and_activity_first_two_way_separate_last_50_posts():
     order = step1_intake.SOURCE_ORDER
-    assert order[:2] == ["linkedin_recommendations", "linkedin_posts"]
-    assert order[2:6] == ["linkedin_comments", "linkedin_reactions", "linkedin_post_comments", "linkedin_replies"]
+    # endorsements/recommendations, then activity (own section), then own posts -> comments -> replies
+    assert order[:6] == ["linkedin_recommendations", "linkedin_comments", "linkedin_reactions",
+                         "linkedin_posts", "linkedin_post_comments", "linkedin_replies"]
+    assert order[-2:] == ["industry", "industry_page"]  # industry sites last
     a = {"tools": {"linkedin_posts": {"tool": "p:/posts", "price": 0.01, "max_pages": 9,
                                       "input": {"queryParams": {"u": "{linkedin}", "page": "{page}"}}}},
          "free_tools_approved": []}

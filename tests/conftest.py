@@ -40,9 +40,9 @@ def scenario(state_dir, **over):
             {"name": "No Link Guy", "text": "we spoke on a podcast together"}]},
         "li.mentions": {"cost": 0.01, "output": [
             {"name": "Famous Celebrity", "linkedin": "https://linkedin.com/in/celeb"}]},
-        "web.search": {"cost": 0.01, "output": [
-            {"name": "Portfolio Founder", "linkedin": "https://linkedin.com/in/pf",
-             "text": "Ivy invested in our company, portfolio"}]},
+        "web.search": {"cost": 0.01, "output": {"results": [  # a search reply: url, title, snippet
+            {"url": "https://www.linkedin.com/in/pf", "title": "Portfolio Founder - CEO | LinkedIn",
+             "snippet": "Ivy invested in our company, portfolio"}]}},
         "li.resolve": {"cost": 0.01, "output": [
             {"name": "No Link Guy", "url": "https://linkedin.com/in/nolink"}]},
     }

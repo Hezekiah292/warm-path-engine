@@ -287,7 +287,7 @@ def test_rule_14_only_intake_tools_and_free_needs_approval():
     a = {"tools": t, "free_tools_approved": []}
     assert step1_intake.tools_for("x", a) == []
     a["free_tools_approved"] = ["x.free"]
-    assert step1_intake.tools_for("x", a)[0]["tool"] == "x.free"
+    assert step1_intake.tools_for("x", a) == []  # no $0 tools at all, even if approved (user, 6 Dec)
     assert step1_intake.tools_for("youtube", a) == []
     inv = {"id": "i", "name": "Ivy", "firm": "F", "linkedin": "u", "fit_rank": 1}
     called = {x[2] for x in step2_source.plan_calls(inv, {"tools": tools(), "free_tools_approved": []})}

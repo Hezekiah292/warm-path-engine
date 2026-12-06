@@ -139,7 +139,9 @@ def run(ctx):
         try:
             li = None
             for spec in resolvers:
-                inp = fill_input(spec, dict(inv, person=p["name"], **{"person_" + k: v for k, v in
+                nm = p["name"].split()
+                inp = fill_input(spec, dict(inv, person=p["name"], person_first=nm[0] if nm else "",
+                                            person_last=nm[-1] if len(nm) > 1 else "", **{"person_" + k: v for k, v in
                                  (p["evidence"][0].get("record") or {}).items() if isinstance(v, str)}))
                 if inp is None:
                     continue

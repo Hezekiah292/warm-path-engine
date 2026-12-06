@@ -3,7 +3,7 @@
 Intake asks: warm paths per target, cost cap per investor, total budget (signed once
 per run), bell time, tools allowed, which free tools are approved.
 Rule 23: nothing is invented; a missing answer -> one short question.
-Rule 14: only tools entered here are ever called; free tools only if approved here.
+Rule 14: only tools entered here are ever called. No $0 tools are ever used (user, 6 Dec).
 """
 import csv
 import datetime as dt
@@ -13,14 +13,26 @@ import os
 DEFAULT_CAP = 0.25
 
 # Step 2 fill order (rule 13: order comes only from the user's rules).
+# The saved raw data is read first (Part B, and Part A's answers from it); then paid tools; industry sites last.
 SOURCE_ORDER = [
-    # endorsements and activity first; activity = their own last 50 posts only
-    "linkedin_recommendations", "linkedin_posts",
-    # two-way interactions: a separate pull
-    "linkedin_comments", "linkedin_reactions", "linkedin_post_comments", "linkedin_replies",
+    # 1 endorsements + recommendations (warm, no screening)
+    "linkedin_recommendations",
+    # 2 activity: their comments / reactions on other people's content (own section)
+    "linkedin_comments", "linkedin_reactions",
+    # 3 own posts (last 50) -> comments on them -> replies: two-way threads
+    "linkedin_posts", "linkedin_post_comments", "linkedin_replies",
     "linkedin_mentions", "linkedin_profile",
     "reviews", "web", "x", "socials", "youtube",
+    # 4 industry sites last (default web search + page reader)
+    "industry", "industry_page",
 ]
+# Section labels in the data and the final file.
+LABELS = {"linkedin_recommendations": "endorsement / recommendation",
+          "linkedin_comments": "activity: commented on", "linkedin_reactions": "activity: reacted to",
+          "linkedin_posts": "own posts (last 50)", "linkedin_post_comments": "own posts (last 50): comments",
+          "linkedin_replies": "own posts (last 50): replies", "linkedin_two_way": "own posts (last 50): two-way thread",
+          "linkedin_mentions": "mentions", "linkedin_profile": "profile", "web": "web", "x": "X",
+          "socials": "socials", "youtube": "YouTube", "industry": "industry site", "saved-raw": "raw data"}
 ACTIVITY_POSTS = 50
 # Profile pulls whose reply carries the investor's positions (rule: reviews + invested).
 POSITION_CATS = {"linkedin_recommendations", "linkedin_profile"}
@@ -145,7 +157,7 @@ def allowed(tool_spec, intake_answers):
     if tool_spec is None:
         return False
     if tool_spec.get("free") or tool_spec["price"] == 0:
-        return tool_spec["tool"] in intake_answers["free_tools_approved"]
+        return False  # no $0 tools at all (user, 6 Dec): only paid tools are used
     return True
 
 
