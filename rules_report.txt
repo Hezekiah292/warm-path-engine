@@ -15,6 +15,7 @@ Rule  6: TRUE   Bell: unfinished calls dropped, logged once; ask resume or resta
           TRUE  test_rule_06_bell_drops_and_logs_once_then_asks
 Rule  7: TRUE   Resume: posted IDs polled, never re-posted; BLOCKED re-sent
           TRUE  test_rule_07_resume_polls_never_reposts_and_blocked_resent
+          TRUE  test_rule_07_resumed_reply_cost_is_counted
 Rule  8: TRUE   Restart safety: in-flight calls finish and are saved first
           TRUE  test_rule_08_restart_after_inflight_saved_keeps_old_run
           TRUE  test_rule_08_resume_continues_same_run
@@ -57,6 +58,7 @@ Rule 25: TRUE   Every check reported as TRUE/FALSE
           TRUE  test_rule_25_report_true_false
 Check  : TRUE   test_build_404_on_post_is_code_error
 Check  : TRUE   test_build_no_real_calls_during_tests
+Check  : TRUE   test_build_rate_limit_waits_and_never_double_posts
 Check  : TRUE   test_build_real_line_ends_only
 Check  : TRUE   test_change_1_context_unknown_ranked_by_final_step_not_dropped
 Check  : TRUE   test_change_2_positions_mark_invested_and_drive_reviews

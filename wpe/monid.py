@@ -49,7 +49,8 @@ class ForbiddenCaller(Exception):
 ENGINE_DIR = os.path.dirname(os.path.abspath(__file__))
 ALLOWED_CALLERS = {os.path.join(ENGINE_DIR, "steps", "step2_source.py"),
                    os.path.join(ENGINE_DIR, "steps", "step3_sort.py"),
-                   os.path.join(ENGINE_DIR, "caller.py")}
+                   os.path.join(ENGINE_DIR, "caller.py"),
+                   os.path.join(ENGINE_DIR, "tooltest.py")}
 
 
 def _check_caller():
@@ -85,16 +86,38 @@ class HttpTransport:
     def get(self, run_id):
         return self._req("GET", f"{BASE}/runs/{run_id}")
 
+    def inspect(self, provider, endpoint):
+        return self._req("POST", f"{BASE}/inspect", {"provider": provider, "endpoint": endpoint})
+
+
+def _retry_after(code, text):
+    """Seconds to wait on a rate limit (Monid says "Retry after Ns"), else None."""
+    if code != 429:
+        return None
+    import re
+    m = re.search(r"[Rr]etry after (\d+(?:\.\d+)?)s", text or "")
+    return float(m.group(1)) if m else 1.0
+
 
 class MonidClient:
     def __init__(self, transport):
         self.t = transport
 
+    def _send(self, fn, *args):
+        """A rate-limited request is sent again after Retry-After. A rate-limited post
+        created no run, so sending it again is not a second post."""
+        while True:
+            code, raw = fn(*args)
+            text = raw.decode("utf-8", "replace")
+            wait = _retry_after(code, text)
+            if wait is None:
+                return code, raw, text
+            time.sleep(wait)
+
     def post(self, tool, inp):
         _check_caller()
         assert set(inp) <= {"body", "queryParams", "pathParams"}, "bad input shape"
-        code, raw = self.t.post(tool, inp)
-        text = raw.decode("utf-8", "replace")
+        code, raw, text = self._send(self.t.post, tool, inp)
         if code == 404:
             raise CodeError(f"404 on post for tool {tool!r}: fix the code")
         if _is_low_balance(code, text):
@@ -105,13 +128,20 @@ class MonidClient:
 
     def get(self, run_id):
         _check_caller()
-        code, raw = self.t.get(run_id)
-        text = raw.decode("utf-8", "replace")
+        code, raw, text = self._send(self.t.get, run_id)
         if _is_low_balance(code, text):
             raise LowBalance(text)
         if code >= 400:
             raise RuntimeError(f"get {code}: {text[:200]}")
         return json.loads(text), raw
+
+    def inspect(self, tool):
+        """Free: the endpoint's input schema and price. Never charged."""
+        _check_caller()
+        code, raw = self.t.inspect(*split_tool(tool))
+        if code == 404:
+            raise CodeError(f"404 on inspect for {tool!r}")
+        return code, raw
 
     def wait(self, run_id, poll=0.5, deadline=None):
         while True:

@@ -148,6 +148,9 @@ class Caller:
                                         "stage": "in_flight"})
                 return None, None
             append_jsonl(self.replied, {"run_id": run_id, "status": reply.get("status")})
+            if self.raw.get("run-" + str(run_id)) is None:  # every reply saved verbatim, sealed, empty ones too
+                self.raw.put("run-" + str(run_id), raw, {"tool": tool, "investor": investor, "step": self.step,
+                                                         "call_key": key, "every_reply": True})
             return reply, raw
 
     def resume_open(self):
@@ -160,6 +163,10 @@ class Caller:
             reply, raw = self.poll(p["run_id"], p["key"], p["investor"], p["tool"])
             if reply is None:
                 continue
+            cost = monid.reply_cost(reply, 0.0)  # a recovered reply's charge counts like any other
+            row = {"investor": p["investor"], "step": self.step, "cost": cost, "run_id": p["run_id"], "resumed": True}
+            append_jsonl(os.path.join(self.run_dir, "spend.jsonl"), row)
+            self.ledger.seed_spent([row])
             if reply.get("status") == monid.BLOCKED:
                 reply = self.call(p["investor"], p["tool"], p["input"], 0.0)
                 out.append((p, reply))

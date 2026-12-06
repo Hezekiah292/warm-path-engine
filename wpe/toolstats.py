@@ -17,6 +17,8 @@ def measure(client_dir):
         for s in read_jsonl(os.path.join(run, "spend.jsonl")):
             cost[s.get("run_id")] = s["cost"]
         for e in read_jsonl(man):
+            if e["meta"].get("every_reply") or e["key"].startswith("src-"):
+                continue  # one count per call: the reply copy and saved source rows are not calls
             tool = e["meta"].get("tool")
             with open(os.path.join(run, "raw", e["key"] + ".json"), "rb") as f:
                 reply = json.loads(f.read())

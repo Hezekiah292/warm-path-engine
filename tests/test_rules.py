@@ -474,3 +474,38 @@ def test_rule_16_reader_never_sees_unsealed_reply(tmp_path):
         rs.put(f"k{i}", b'{"x": %d}' % i)
     t.join()
     assert errs == [] and rs.verify_all() == []
+
+
+def test_rule_07_resumed_reply_cost_is_counted(tmp_path):
+    c, led, sd = caller_for(tmp_path, **{"web.search": {"cost": 0.0123}})
+    rid = json.loads(c.client.t.post("web.search", Q)[1])["id"]
+    append_jsonl(c.posted, {"run_id": rid, "key": "k1", "tool": "web.search", "input": Q,
+                            "investor": "i1", "step": "s2"})
+    c.resume_open()
+    assert abs(led.snapshot()["total_spent"] - 0.0123) < 1e-12
+    assert read_jsonl(os.path.join(c.run_dir, "spend.jsonl"))[0]["cost"] == 0.0123
+
+
+def test_build_rate_limit_waits_and_never_double_posts():
+    class T:
+        posts, gets = 0, 0
+
+        def post(self, tool, inp):
+            T.posts += 1
+            if T.posts == 1:
+                return 429, b'{"code":429,"message":"Rate limited. Retry after 0s."}'
+            return 200, b'{"runId": "r1"}'
+
+        def get(self, rid):
+            T.gets += 1
+            if T.gets == 1:
+                return 429, b'{"code":429,"message":"Rate limited. Retry after 0s."}'
+            return 200, b'{"runId": "r1", "status": "COMPLETED", "output": [1]}'
+    cl = monid.MonidClient(T())
+    from wpe import caller as caller_mod
+    led = Ledger(["t"], ["t"], 1, time.time() + 60)
+    led.open_investor("i", 1)
+    import tempfile
+    c = caller_mod.Caller(tempfile.mkdtemp(), cl, led, "t")
+    r = c.call("i", "x:/y", Q, 0.01)
+    assert r["status"] == "COMPLETED" and T.posts == 2 and T.gets == 2 and c.stats["posts"] == 1
