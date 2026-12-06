@@ -84,7 +84,7 @@ def apply_decisions(people, result):
     dec = {d["key"]: d for d in result.get("decisions", [])}
     for p in sorted(by_key.values(), key=lambda p: order[p["key"]]):
         d = dec.get(p["key"])
-        if any(e.get("warm_no_screen") for e in p["evidence"]):
+        if any(isinstance(e, dict) and e.get("warm_no_screen") for e in p["evidence"]):
             # named endorsement / recommendation: warm, never screened out
             p["flags"] = p.get("flags", []) + ["endorsement/recommendation: warm, not screened"]
             keep.append(p)
@@ -186,6 +186,10 @@ def run(ctx, agent=None):
             append_jsonl(log, {"event": "start", "agent": n, "investor": ikey, "t": time.time()})
             try:
                 work(ikey, got)
+            except Exception as e:  # never lose an agent silently: log it, keep the agent working
+                import traceback
+                append_jsonl(os.path.join(ctx.run_dir, "errors.jsonl"),
+                             {"step": "s5", "investor": ikey, "error": repr(e), "trace": traceback.format_exc()})
             finally:
                 append_jsonl(log, {"event": "end", "agent": n, "investor": ikey, "t": time.time()})
 
@@ -201,7 +205,7 @@ def run(ctx, agent=None):
 
     def work(ikey, got):
         union = sorted([p for lst in got.values() for p in lst], key=rank_key)
-        inv = next(iter(got.values()))[0]["_inv"] if any(got.values()) else None
+        inv = next((lst[0]["_inv"] for lst in got.values() if lst), None)  # a part may have found nobody
         if not union:
             append_jsonl(out, {"type": "investor_final", "investor": ikey, "kept": 0})
             return

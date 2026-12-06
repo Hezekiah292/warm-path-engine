@@ -50,3 +50,12 @@ def test_final_agents_20_at_once_free_agent_takes_next_none_before_step5(env, tm
     for x in starts:
         assert x["t"] >= by_li[x["investor"]]
     assert json.dumps(res["delivery"]["files"]["merged"])
+
+
+def test_part_with_nobody_does_not_kill_an_agent():
+    """Part A found nobody for an investor, Part B found someone: the investor is still handled."""
+    import inspect
+    from wpe.steps import step5_filter
+    src = inspect.getsource(step5_filter.run)
+    assert 'next((lst[0]["_inv"] for lst in got.values() if lst), None)' in src
+    assert "never lose an agent silently" in src

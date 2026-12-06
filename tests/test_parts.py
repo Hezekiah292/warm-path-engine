@@ -55,7 +55,8 @@ def test_partb_finds_candidates_only_in_the_raw_file(runs, mode):
 def test_parts_are_independent(runs):
     alone = sorted(json.dumps(r, sort_keys=True) for r in _final(runs["B"]) if r["part"] == "B")
     together = sorted(json.dumps(r, sort_keys=True) for r in _final(runs["AB"]) if r["part"] == "B")
-    assert alone == together  # Part B's own result does not depend on Part A running
+    a, t = set(alone), set(together)
+    assert alone == together, (sorted(a - t), sorted(t - a))  # Part B's own result does not depend on Part A
     rd = runs["AB"]["run_dir"]
     pids = {open(os.path.join(d, f"{s}.pid")).read() for d, steps in ((rd, "s2 s3 s4 s5"), (rd + "/B", "b2 b3 b4"))
             for s in steps.split()}
