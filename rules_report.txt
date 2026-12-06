@@ -30,7 +30,7 @@ Rule 12: TRUE   Only the engine code calls Monid
           TRUE  test_rule_12_only_engine_calls_monid
 Rule 13: TRUE   Price never decides the order of calls or the choice of tool
           TRUE  test_rule_13_price_never_decides_order
-Rule 14: TRUE   Only intake tools are called; free tools only if approved
+Rule 14: TRUE   Only intake tools are called; no $0 tools at all (user, 6 Dec)
           TRUE  test_rule_14_only_intake_tools_and_free_needs_approval
 Rule 15: TRUE   Best tool per step from past raw replies
           TRUE  test_rule_15_best_tool_by_names_per_call
@@ -66,10 +66,12 @@ Check  : TRUE   test_change_3_tools_file_entered_at_intake
 Check  : TRUE   test_change_5_endorsements_and_activity_first_two_way_separate_last_50_posts
 Check  : TRUE   test_comment_link_gets_dash_urn_from_its_own_ids
 Check  : TRUE   test_company_link_is_never_an_identity
+Check  : TRUE   test_defaults_load_paid_only_failed_tools_removed
 Check  : TRUE   test_delivery_three_files_one_sheet_each_plus_raw_and_merge
 Check  : TRUE   test_endorsers_and_recommendations_named_with_words
 Check  : TRUE   test_fake_transport_any_client
 Check  : TRUE   test_final_agents_20_at_once_free_agent_takes_next_none_before_step5
+Check  : TRUE   test_final_step_reads_part_a_through_4d
 Check  : TRUE   test_full_run_offline
 Check  : TRUE   test_job_positions_are_not_endorsers
 Check  : TRUE   test_live_key_for_hyviva_and_client_from_run_dir
@@ -93,14 +95,21 @@ Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/step
 Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/step4_rank.py]
 Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[steps/stepb2_raw.py]
 Check  : TRUE   test_no_agent_steps_1_to_4_code_has_no_agent_or_model[toolstats.py]
+Check  : TRUE   test_only_two_way_social_go_deeper_all_calls_at_once_nothing_lost
+Check  : TRUE   test_opus_failing_never_loses_an_investor
+Check  : TRUE   test_order_endorsements_activity_posts_then_industry_last
 Check  : TRUE   test_part_with_nobody_does_not_kill_an_agent
 Check  : TRUE   test_partb_finds_candidates_only_in_the_raw_file[AB]
 Check  : TRUE   test_partb_finds_candidates_only_in_the_raw_file[B]
-Check  : TRUE   test_parts_are_independent
+Check  : FALSE  test_parts_are_independent
 Check  : TRUE   test_parts_no_real_calls
 Check  : TRUE   test_parts_run_offline_all_investors_no_errors[AB]
 Check  : TRUE   test_parts_run_offline_all_investors_no_errors[B]
 Check  : TRUE   test_posts_give_links_not_names_and_comments_carry_reply_counts
+Check  : TRUE   test_raw_first_answers_from_the_saved_file
 Check  : TRUE   test_right_person_kept_by_link_or_slug
+Check  : TRUE   test_search_results_and_page_text_any_shape
+Check  : TRUE   test_sections_are_labelled_in_the_final_sheet
+Check  : TRUE   test_two_way_across_different_posts_and_one_way_does_not_qualify
 Check  : TRUE   test_warm_no_screen_never_dropped_by_final_step
 Check  : TRUE   test_wrong_person_same_name_dropped

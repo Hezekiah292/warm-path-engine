@@ -133,7 +133,15 @@ def run(ctx):
     lock = threading.Lock()
     resolvers = order_tools(tools_for(RESOLVE, a), ctx.tool_stats)
 
+    emit_lock = threading.RLock()
+
     def emit(inv_id, key, p, inv):
+        # snapshot + write as one step: a person's evidence only grows, so the last line written
+        # for a person is always the fullest (steps 4 and 5 use the last one)
+        with emit_lock:
+            _emit(inv_id, key, dict(p, evidence=list(p["evidence"])), inv)
+
+    def _emit(inv_id, key, p, inv):
         tier, invested, fl = classify(p, inv, held.get(inv_id))
         ok = qualifies(p, tier)
         if not ok:

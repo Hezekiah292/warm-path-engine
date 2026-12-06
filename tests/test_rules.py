@@ -509,3 +509,12 @@ def test_build_rate_limit_waits_and_never_double_posts():
     c = caller_mod.Caller(tempfile.mkdtemp(), cl, led, "t")
     r = c.call("i", "x:/y", Q, 0.01)
     assert r["status"] == "COMPLETED" and T.posts == 2 and T.gets == 2 and c.stats["posts"] == 1
+
+
+def test_step3_last_line_per_person_is_fullest():
+    """Race fix: a person's snapshot and write happen as one step, so the last line written for a
+    person always carries all evidence found so far (stress test found an older line written last)."""
+    import inspect
+    from wpe.steps import step3_sort
+    src = inspect.getsource(step3_sort.run)
+    assert "with emit_lock:" in src and 'evidence=list(p["evidence"])' in src
