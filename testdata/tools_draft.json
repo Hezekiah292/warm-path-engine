@@ -1,0 +1,27 @@
+{
+  "_note": "DRAFT for the user to choose from. Prices are from the 24 Nov 2026 Monid catalogue in warm paths engine v6.2 (prompt + catalog_full.json). 'tested' = had yield in v6.2 data/tested.json. Order follows the user's 6 Dec order: endorsements and activity first.",
+  "step2_pull": [
+    {"order": 1, "what": "endorsements + recommendations (given and received), full profile", "provider": "apify", "endpoint": "/harvestapi/linkedin-profile-search-by-name", "input_note": "profileScraperMode: Full, maxItems 1", "price": 0.008, "price_type": "PER_RESULT", "tested": true},
+    {"order": 2, "what": "own activity: last 50 posts only (one page of 50)", "provider": "anyapi", "endpoint": "/linkedin.profile_posts_full", "input_note": "route alpaca, 1 page only", "price": 0.005, "price_type": "PER_CALL", "tested": true},
+    {"order": 3, "what": "two-way interactions: comments they left", "provider": "anyapi", "endpoint": "/linkedin.profile_comments", "input_note": "route alpaca", "price": 0.0029, "price_type": "PER_CALL", "tested": true},
+    {"order": 4, "what": "two-way interactions: reactions they left (latest 100)", "provider": "anyapi", "endpoint": "/linkedin.profile_reactions", "input_note": "route alpaca", "price": 0.0029, "price_type": "PER_CALL", "tested": true},
+    {"order": 5, "what": "two-way interactions: comments on their own posts", "provider": "anyapi", "endpoint": "/linkedin.post_comments", "input_note": "route alpaca, limit 100 per post", "price": 0.0029, "price_type": "PER_CALL", "tested": true},
+    {"order": 6, "what": "two-way interactions: replies under those comments", "provider": "anyapi", "endpoint": "/linkedin.comment_replies", "input_note": "route hedgehog", "price": 0.0026, "price_type": "PER_CALL", "tested": true},
+    {"order": 7, "what": "mention searches (at least 3: name; name + each employer; name + thank)", "provider": "anyapi", "endpoint": "/linkedin.search_posts", "input_note": "route alpaca", "price": 0.002, "price_type": "PER_CALL", "tested": true},
+    {"order": 8, "what": "profile + positions (to see the companies they lead)", "provider": "anyapi", "endpoint": "/linkedin.profile", "input_note": "route hedgehog", "price": 0.004, "price_type": "PER_CALL", "tested": true},
+    {"order": 9, "what": "reviews of companies they lead (option A)", "provider": "trustpilot", "endpoint": "/get_company_reviews", "price": 0.03, "price_type": "PER_CALL", "tested": false},
+    {"order": 9, "what": "reviews of companies they lead (option B, cheaper)", "provider": "dataforseo", "endpoint": "/trustpilot/reviews", "price": 0.0015, "price_type": "PER_CALL", "tested": false},
+    {"order": 9, "what": "reviews of companies they lead (option C)", "provider": "dataforseo", "endpoint": "/google-business/reviews", "price": 0.0015, "price_type": "PER_CALL", "tested": false},
+    {"order": 10, "what": "web search (also finds review sites naming them)", "provider": "litescrape", "endpoint": "/duckduckgo/search", "price": 0.00015, "price_type": "PER_CALL", "tested": true},
+    {"order": 11, "what": "page reader for web + industry sites", "provider": "litescrape", "endpoint": "/web/fetch", "price": 0.00015, "price_type": "PER_CALL", "tested": true},
+    {"order": 12, "what": "X timeline", "provider": "litescrape", "endpoint": "/x/user-posts", "price": 0.00015, "price_type": "PER_CALL", "tested": true},
+    {"order": 13, "what": "other socials (only where known)", "provider": "litescrape", "endpoint": "/bluesky/posts | /substack/posts | /facebook/page-posts | /tiktok/profile-videos", "price": 0.00015, "price_type": "PER_CALL", "tested": false},
+    {"order": 13, "what": "other socials (only where known)", "provider": "anyapi", "endpoint": "/instagram.user_posts (0.00095) | /threads.user_posts (0.0012) | /reddit.user_posts (0.00038)", "price": null, "price_type": "PER_CALL", "tested": false},
+    {"order": 14, "what": "YouTube last", "provider": "litescrape", "endpoint": "/youtube/search", "price": 0.00015, "price_type": "PER_CALL", "tested": true}
+  ],
+  "step3_linkedin_resolution": [
+    {"order": 1, "what": "company employee list (exact company)", "provider": "anyapi", "endpoint": "/people_search.aviato_company_employees", "input_note": "route aviato, 100 per page", "price": 0.006, "price_type": "PER_CALL", "tested": true},
+    {"order": 2, "what": "name search with employer", "provider": "apify", "endpoint": "/harvestapi/linkedin-profile-search-by-name", "input_note": "maxItems 1", "price": 0.008, "price_type": "PER_RESULT", "tested": true},
+    {"order": 3, "what": "profile confirm (name, employer, location)", "provider": "anyapi", "endpoint": "/linkedin.profile", "price": 0.004, "price_type": "PER_CALL", "tested": true}
+  ]
+}
