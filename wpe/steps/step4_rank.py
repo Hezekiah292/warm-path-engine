@@ -1,0 +1,32 @@
+"""Step 4: code ranks. By the step 3 order, then by more data ("beats":
+most qualified first, then more data). Each person is passed on as soon as ranked."""
+import os
+
+from ..io import append_jsonl
+
+STEP = "s4"
+
+
+def data_score(p):
+    cats = {e["category"] for e in p["evidence"]}
+    return (len(cats), len(p["evidence"]))
+
+
+def rank_key(p):
+    d = data_score(p)
+    return (p["tier"], -d[0], -d[1], p["name"].lower(), p["key"])
+
+
+def run(ctx):
+    out = os.path.join(ctx.run_dir, "s4_ranked.jsonl")
+    latest = {}
+    for item in ctx.upstream("s3_sorted.jsonl"):
+        ctx.check_code()
+        inv = item["investor"]
+        if item["type"] == "person":
+            latest.setdefault(inv, {})[item["key"]] = item
+            append_jsonl(out, dict(item, type="ranked_person", data=list(data_score(item))))
+        elif item["type"] == "investor_done":
+            people = sorted(latest.pop(inv, {}).values(), key=rank_key)
+            append_jsonl(out, {"type": "investor_ranked", "investor": inv,
+                               "order": [p["key"] for p in people], "reason": item.get("reason")})

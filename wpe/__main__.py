@@ -1,0 +1,37 @@
+"""python -m wpe --client NAME --investors list.csv --intake intake.json"""
+import argparse
+import json
+import os
+
+from . import run
+
+
+def ask(q):
+    return input(q + " ")
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="wpe")
+    ap.add_argument("--client", required=True)
+    ap.add_argument("--investors", required=True)
+    ap.add_argument("--intake", help="JSON with any intake answers already given; the rest is asked")
+    ap.add_argument("--root", default=os.getcwd())
+    a = ap.parse_args()
+    answers = json.load(open(a.intake)) if a.intake else {}
+    s = run.Session(a.root, a.client)
+    try:
+        d = s.new_run()
+        print("run folder:", d)
+        res = run.start(d, a.investors, answers, ask, "http")
+        while res["status"] == "bell":
+            print(f"Bell: {res['unfinished']} investors unfinished, {res['dropped']} calls dropped (logged).")
+            new_bell = ask("New bell time (ISO)?")
+            res = run.after_bell(d, ask, new_bell, "http")
+            d = res.get("delivery", {}).get("dir", d)
+        print(json.dumps(res["delivery"], indent=2))
+    finally:
+        s.close()
+
+
+if __name__ == "__main__":
+    main()

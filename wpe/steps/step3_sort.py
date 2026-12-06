@@ -1,0 +1,201 @@
+"""Step 3: sort candidates + LinkedIn resolution (the last calling step).
+
+Order: 1 two-way interaction outside work, 2 endorsements/recommendations,
+3 worked directly together (co-authors, patents), 4 podcasts/panels/events led
+together, 5 co-founders of other companies (outside the firm and investing),
+6 everyone else (including people they invested in).
+Resolution never runs on someone who already has a linkedin.com/in/ link.
+People with no LinkedIn do not qualify.
+"""
+import os
+import re
+import threading
+import time
+
+from ..extract import linkedin_profile, norm_name, people
+from ..io import append_jsonl
+from ..toolstats import order_tools
+from .step1_intake import RESOLVE, tools_for
+from .step2_source import fill_input
+
+STEP = "s3"
+
+INV_TO_PERSON = {"linkedin_comments", "linkedin_reactions", "linkedin_replies"}
+PERSON_TO_INV = {"linkedin_post_comments", "linkedin_mentions"}
+TIER_NAMES = {1: "two-way interaction outside work", 2: "endorsement / recommendation",
+              3: "worked together (co-author, patent, project)", 4: "podcast / panel / event together",
+              5: "co-founder of another company", 6: "other"}
+RX = {
+    "endorse": re.compile(r"endors|recommend", re.I),
+    "collab": re.compile(r"co-?author|patent|inventor|co-?wrote|project", re.I),
+    "stage": re.compile(r"podcast|panel|webinar|summit|keynote|moderat|\bhost|\bevent", re.I),
+    "cofounder": re.compile(r"co-?\s?founder|co-?\s?founded", re.I),
+    "invested": re.compile(r"portfolio|invested in|investment in|backed by", re.I),
+    "work": re.compile(r"colleague|coworker|co-worker|our team|at work|hiring", re.I),
+}
+
+
+def classify(person, investor):
+    cats = {e["category"] for e in person["evidence"]}
+    text = " ".join(str(e.get("record", "")) for e in person["evidence"])
+    flags = []
+    two_way = bool(cats & INV_TO_PERSON) and bool(cats & PERSON_TO_INV)
+    if two_way and RX["work"].search(text):
+        two_way = False
+    elif two_way:
+        flags.append("two-way: outside-work context unknown")
+    cofounder = bool(RX["cofounder"].search(text))
+    firm = (investor.get("firm") or "").strip().lower()
+    if cofounder and firm and firm in text.lower():
+        cofounder = False
+    if cofounder and not firm:
+        flags.append("co-founder: investor firm unknown")
+    tier = 6
+    if cofounder:
+        tier = 5
+    if RX["stage"].search(text):
+        tier = 4
+    if RX["collab"].search(text):
+        tier = 3
+    if "linkedin_recommendations" in cats or RX["endorse"].search(text):
+        tier = 2
+    if two_way:
+        tier = 1
+    invested = bool(RX["invested"].search(text))
+    return tier, invested, flags
+
+
+class Book:
+    """Per-investor people, merged by LinkedIn profile, else by normalised name."""
+
+    def __init__(self):
+        self.people = {}
+        self.alias = {}
+
+    def add(self, c):
+        n = norm_name(c["name"])
+        key = c["linkedin"] or self.alias.get(n) or ("name:" + n)
+        p = self.people.get(key)
+        if p is None:
+            p = self.people[key] = {"name": c["name"], "linkedin": c["linkedin"], "evidence": []}
+        if c["linkedin"]:
+            self.alias[n] = key
+        ev = {k: c[k] for k in ("category", "tool", "raw_key", "record")}
+        if ev not in p["evidence"]:  # a replayed (cached) reply adds nothing new
+            p["evidence"].append(ev)
+        return key, p
+
+    def rekey(self, old, li):
+        p = self.people.pop(old)
+        p["linkedin"] = li
+        if li in self.people:
+            self.people[li]["evidence"] += [e for e in p["evidence"] if e not in self.people[li]["evidence"]]
+        else:
+            self.people[li] = p
+        self.alias[norm_name(p["name"])] = li
+        return li, self.people[li]
+
+
+def run(ctx):
+    a = ctx.intake
+    out = os.path.join(ctx.run_dir, "s3_sorted.jsonl")
+    flags = os.path.join(ctx.run_dir, "flags.jsonl")
+    investors = {}
+    books, open_res, pend_done = {}, {}, {}
+    lock = threading.Lock()
+    resolvers = order_tools(tools_for(RESOLVE, a), ctx.tool_stats)
+
+    def emit(inv_id, key, p, inv):
+        tier, invested, fl = classify(p, inv)
+        append_jsonl(out, {"type": "person", "t": time.time(), "investor": inv_id, "key": key, "name": p["name"],
+                           "linkedin": p["linkedin"], "tier": tier, "tier_name": TIER_NAMES[tier],
+                           "invested": invested, "flags": fl, "evidence": p["evidence"]})
+
+    def close_if_ready(inv_id):
+        with lock:
+            ready = inv_id in pend_done and open_res.get(inv_id, 0) == 0
+            msg = pend_done.pop(inv_id, None) if ready else None
+        if msg:
+            left = ctx.ledger.finish_investor(inv_id)
+            append_jsonl(out, dict(msg, leftover_returned=left))
+
+    def resolve(inv_id, key, p, inv):
+        try:
+            li = None
+            for spec in resolvers:
+                inp = fill_input(spec, dict(inv, person=p["name"], **{"person_" + k: v for k, v in
+                                 (p["evidence"][0].get("record") or {}).items() if isinstance(v, str)}))
+                if inp is None:
+                    continue
+                reply = ctx.caller.call(inv_id, spec["tool"], inp, spec["price"])
+                if reply:
+                    for name, cand_li, _ in people(reply.get("output")):
+                        if cand_li and norm_name(name) == norm_name(p["name"]):
+                            li = cand_li
+                            break
+                    if not li:
+                        li = next((linkedin_profile(v) for v in _strings(reply.get("output")) if linkedin_profile(v)), None)
+                if li:
+                    break
+            with lock:
+                if li:
+                    key2, p2 = books[inv_id].rekey(key, li)
+                else:
+                    p["unresolved"] = True
+            if li:
+                emit(inv_id, key2, p2, inv)
+            else:
+                append_jsonl(flags, {"investor": inv_id, "name": p["name"], "flag": "no LinkedIn: does not qualify"})
+        finally:
+            with lock:
+                open_res[inv_id] -= 1
+            close_if_ready(inv_id)
+
+    threads = []
+    for item in ctx.upstream("s2_candidates.jsonl"):
+        ctx.check_code()
+        inv_id = item["investor"]
+        if inv_id not in investors:
+            investors[inv_id] = ctx.investor(inv_id)
+            books[inv_id] = Book()
+            open_res[inv_id] = 0
+        inv = investors[inv_id]
+        if item["type"] == "investor_done":
+            with lock:
+                pend_done[inv_id] = item
+            close_if_ready(inv_id)
+            continue
+        with lock:
+            key, p = books[inv_id].add(item)
+            needs = not p["linkedin"] and not p.get("resolving") and not p.get("unresolved")
+            if needs:
+                p["resolving"] = True
+                open_res[inv_id] += 1
+        if p["linkedin"]:
+            emit(inv_id, key, p, inv)
+        elif needs:
+            if not resolvers:
+                with lock:
+                    open_res[inv_id] -= 1
+                    p["unresolved"] = True
+                append_jsonl(flags, {"investor": inv_id, "name": p["name"],
+                                     "flag": "no LinkedIn and no resolution tool allowed"})
+                continue
+            t = threading.Thread(target=resolve, args=(inv_id, key, p, inv), daemon=True)
+            t.start()
+            threads.append(t)
+    for t in threads:
+        t.join()
+    for inv_id in list(pend_done):
+        close_if_ready(inv_id)
+
+
+def _strings(x):
+    if isinstance(x, str):
+        yield x
+    elif isinstance(x, dict):
+        for v in x.values():
+            yield from _strings(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from _strings(v)

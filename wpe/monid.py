@@ -1,0 +1,114 @@
+"""Monid client. Rule 12: only engine code calls Monid.
+
+POST https://api.monid.ai/v1/run  -> {"id": ...}
+GET  https://api.monid.ai/v1/runs/<id> -> {"status", "output", "cost"}
+Input shape: {"body", "queryParams", "pathParams"}.
+"""
+import inspect
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+BASE = "https://api.monid.ai/v1"
+ENDPOINT_FIELD = "endpoint"  # name of the field that carries the tool id in POST /run
+
+DONE, RUNNING, BLOCKED, FAILED = "COMPLETED", "RUNNING", "BLOCKED", "FAILED"
+
+
+class CodeError(Exception):
+    """A 404 on post means our code is wrong (bad path/tool id), never a data gap."""
+
+
+class LowBalance(Exception):
+    pass
+
+
+class ForbiddenCaller(Exception):
+    pass
+
+
+ENGINE_DIR = os.path.dirname(os.path.abspath(__file__))
+ALLOWED_CALLERS = {os.path.join(ENGINE_DIR, "steps", "step2_source.py"),
+                   os.path.join(ENGINE_DIR, "steps", "step3_sort.py"),
+                   os.path.join(ENGINE_DIR, "caller.py")}
+
+
+def _check_caller():
+    for fr in inspect.stack()[2:6]:
+        if os.path.abspath(fr.filename) in ALLOWED_CALLERS:
+            return
+    raise ForbiddenCaller("rule 12: only engine calling steps may call Monid")
+
+
+def _is_low_balance(code, body):
+    text = (body or "").lower()
+    return code == 402 or "insufficient balance" in text or "low balance" in text
+
+
+class HttpTransport:
+    def __init__(self, api_key=None):
+        self.api_key = api_key or os.environ.get("MONID_API_KEY", "")
+
+    def _req(self, method, url, payload=None):
+        data = json.dumps(payload).encode() if payload is not None else None
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            "Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def post(self, tool, inp):
+        return self._req("POST", f"{BASE}/run", {ENDPOINT_FIELD: tool, "input": inp})
+
+    def get(self, run_id):
+        return self._req("GET", f"{BASE}/runs/{run_id}")
+
+
+class MonidClient:
+    def __init__(self, transport):
+        self.t = transport
+
+    def post(self, tool, inp):
+        _check_caller()
+        assert set(inp) <= {"body", "queryParams", "pathParams"}, "bad input shape"
+        code, raw = self.t.post(tool, inp)
+        text = raw.decode("utf-8", "replace")
+        if code == 404:
+            raise CodeError(f"404 on post for tool {tool!r}: fix the code")
+        if _is_low_balance(code, text):
+            raise LowBalance(text)
+        if code >= 400:
+            raise RuntimeError(f"post {code}: {text[:200]}")
+        return json.loads(text)["id"]
+
+    def get(self, run_id):
+        _check_caller()
+        code, raw = self.t.get(run_id)
+        text = raw.decode("utf-8", "replace")
+        if _is_low_balance(code, text):
+            raise LowBalance(text)
+        if code >= 400:
+            raise RuntimeError(f"get {code}: {text[:200]}")
+        return json.loads(text), raw
+
+    def wait(self, run_id, poll=0.5, deadline=None):
+        while True:
+            reply, raw = self.get(run_id)
+            if reply.get("status") != RUNNING:
+                return reply, raw
+            if deadline and time.time() >= deadline:
+                return None, None
+            time.sleep(poll)
+
+
+def make_transport(spec):
+    if spec == "http":
+        return HttpTransport()
+    if spec.startswith("fake:"):
+        from tests.fake_monid import FakeTransport
+        return FakeTransport.from_file(spec[5:])
+    raise ValueError(spec)

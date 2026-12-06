@@ -1,0 +1,137 @@
+"""Step 1: intake + fit sort.
+
+Intake asks: warm paths per target, cost cap per investor, total budget (signed once
+per run), bell time, tools allowed, which free tools are approved.
+Rule 23: nothing is invented; a missing answer -> one short question.
+Rule 14: only tools entered here are ever called; free tools only if approved here.
+"""
+import csv
+import datetime as dt
+import json
+import os
+
+DEFAULT_CAP = 0.25
+
+# Step 2 fill order (rule 13: order comes only from the user's rules).
+SOURCE_ORDER = [
+    "linkedin_profile", "linkedin_posts", "linkedin_comments", "linkedin_reactions",
+    "linkedin_post_comments", "linkedin_replies", "linkedin_mentions", "linkedin_recommendations",
+    "reviews", "web", "x", "socials", "youtube",
+]
+RESOLVE = "linkedin_resolve"
+MIN_MENTION_QUERIES = 3
+
+
+class Missing(Exception):
+    pass
+
+
+def _ask_until(ask, question, parse):
+    ans = ask(question)
+    if ans is None or str(ans).strip() == "":
+        raise Missing(question)
+    return parse(str(ans).strip())
+
+
+def load_investors(path):
+    if path.endswith(".json"):
+        with open(path, newline="") as f:
+            rows = json.load(f)
+    else:
+        with open(path, newline="") as f:
+            rows = list(csv.DictReader(f))
+    return rows
+
+
+def fit_sort(rows, ask):
+    if not rows:
+        raise Missing("investor list is empty")
+    if any(str(r.get("fit", "")).strip() == "" for r in rows):
+        col = _ask_until(ask, "Some investors have no 'fit' score. Which column holds fit?", str)
+        for r in rows:
+            r["fit"] = r.get(col, "")
+        if any(str(r.get("fit", "")).strip() == "" for r in rows):
+            raise Missing("fit score still missing for some investors")
+    ranked = sorted(rows, key=lambda r: -float(r["fit"]))  # stable: list order breaks ties
+    for i, r in enumerate(ranked):
+        r["fit_rank"] = i + 1
+        r.setdefault("id", f"inv{i + 1:04d}")
+    return ranked
+
+
+def intake(answers, ask):
+    """answers: dict possibly partial. Each missing item -> one short question."""
+    a = dict(answers)
+
+    def need(key, q, parse):
+        if a.get(key) in (None, ""):
+            a[key] = _ask_until(ask, q, parse)
+        else:
+            a[key] = parse(a[key])
+
+    need("warm_paths_per_target", "How many warm paths to map per target?", int)
+    if a.get("cost_cap") in (None, ""):
+        a["cost_cap"] = DEFAULT_CAP  # the brief's own default
+    a["cost_cap"] = float(a["cost_cap"])
+    need("total_budget", "Total budget for this run (USD)?", float)
+    if a.get("budget_signed") is not True:
+        ans = _ask_until(ask, f"Sign the total budget of ${a['total_budget']:.2f} for this run? (yes/no)", str)
+        if ans.lower() not in ("yes", "y"):
+            raise Missing("total budget not signed")
+        a["budget_signed"] = True
+    need("bell_time", "Bell time (ISO, e.g. 2026-12-06T18:00:00)?", _parse_time)
+    if not a.get("tools"):
+        raise Missing(_ask_until(ask, "Which Monid tools are allowed (tools file path)?", str))
+    a["free_tools_approved"] = list(a.get("free_tools_approved") or [])
+    _check_tools(a, ask)
+    return a
+
+
+def _parse_time(v):
+    if isinstance(v, (int, float)):
+        return float(v)
+    return dt.datetime.fromisoformat(str(v)).timestamp()
+
+
+def _check_tools(a, ask):
+    tools = a["tools"]
+    for cat, spec in list(tools.items()):
+        if cat not in SOURCE_ORDER and cat != RESOLVE:
+            raise Missing(f"unknown tool category {cat!r}")
+        for t in spec if isinstance(spec, list) else [spec]:
+            if "tool" not in t or "input" not in t:
+                raise Missing(f"tool for {cat} needs 'tool' and 'input'")
+            if "price" not in t:
+                t["price"] = _ask_until(ask, f"Price per call for {t['tool']}?", float)
+            t["price"] = float(t["price"])
+    m = tools.get("linkedin_mentions")
+    if m is not None:
+        specs = m if isinstance(m, list) else [m]
+        for t in specs:
+            if len(t.get("queries", [])) < MIN_MENTION_QUERIES:
+                raise Missing(f"linkedin_mentions needs at least {MIN_MENTION_QUERIES} queries")
+    if RESOLVE not in tools:
+        a["tools"][RESOLVE] = None  # resolution impossible; asked about below if needed
+
+
+def allowed(tool_spec, intake_answers):
+    """Rule 14 gate."""
+    if tool_spec is None:
+        return False
+    if tool_spec.get("free") or tool_spec["price"] == 0:
+        return tool_spec["tool"] in intake_answers["free_tools_approved"]
+    return True
+
+
+def tools_for(cat, a):
+    spec = a["tools"].get(cat)
+    specs = [] if spec is None else (spec if isinstance(spec, list) else [spec])
+    return [t for t in specs if allowed(t, a)]
+
+
+def write(run_dir, ranked, answers):
+    from ..io import append_jsonl
+    with open(os.path.join(run_dir, "intake.json"), "w") as f:
+        json.dump(answers, f, indent=2, sort_keys=True)
+    for r in ranked:
+        append_jsonl(os.path.join(run_dir, "s1_investors.jsonl"), r)
