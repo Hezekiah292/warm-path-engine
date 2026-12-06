@@ -27,7 +27,7 @@ SOURCE_ORDER = [
     "industry", "industry_page",
 ]
 # Section labels in the data and the final file.
-LABELS = {"linkedin_recommendations": "endorsement / recommendation",
+LABELS = {"linkedin_recommendations": "recommendation (received / given)",
           "linkedin_comments": "activity: commented on", "linkedin_reactions": "activity: reacted to",
           "linkedin_posts": "own posts (last 50)", "linkedin_post_comments": "own posts (last 50): comments",
           "linkedin_replies": "own posts (last 50): replies", "linkedin_two_way": "own posts (last 50): two-way thread",

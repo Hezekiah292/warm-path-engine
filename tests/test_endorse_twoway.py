@@ -15,7 +15,7 @@ def test_endorsers_and_recommendations_named_with_words():
            "receivedRecommendations": [{"author": {"name": "Ann Lee", "linkedinUrl": "linkedin.com/in/annlee"},
                                         "text": "Andrej is a great partner"}]}
     got = {(n, li, r["kind"], r.get("text")) for n, li, r in endorsements(out)}
-    assert ("Roberto Ricci", None, "endorsement", "Endorsed by Roberto Ricci who is highly skilled at this") in got
+    assert not any(k == "endorsement" for _, _, k, _ in got)  # endorsements are not taken
     assert ("Dmitry M", "https://www.linkedin.com/in/dm", "recommendation_given", "I worked under Dmitry for a year") in got
     assert ("Ann Lee", "https://www.linkedin.com/in/annlee", "recommendation_received", "Andrej is a great partner") in got
     assert not any("colleague" in n for n, *_ in got)  # a count is not a person

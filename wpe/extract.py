@@ -196,23 +196,10 @@ def _walk_dicts(x):
 
 
 def endorsements(output):
-    """Named endorsers and recommendation writers/receivers with the words actually said.
-    Yields (name, linkedin_or_None, record). Counts with no name are not people."""
+    """Recommendations only (received and given), with the exact text and the other person's
+    name and link. Skill endorsements are not taken (user, 6 Dec).
+    Yields (name, linkedin_or_None, record)."""
     for d in _walk_dicts(output):
-        skill = d.get("name") if isinstance(d.get("name"), str) else None
-        for key in ("positions", "endorsedBy", "endorsers", "highlightedEndorsers"):
-            vals = d.get(key)
-            if not isinstance(vals, list):
-                continue
-            for e in vals:
-                if isinstance(e, str):
-                    m = ENDORSED_BY.search(e)
-                    if m and "colleague" not in m.group(1) and not re.match(r"\d", m.group(1)):
-                        yield m.group(1).strip(), None, {"kind": "endorsement", "skill": skill, "text": e,
-                                                         "count": d.get("endorsements")}
-                elif key != "positions" and isinstance(e, dict) and _name(e):  # "positions" can be jobs
-                    yield _name(e), _li(e), {"kind": "endorsement", "skill": skill, "text": json.dumps(e)[:400],
-                                             "count": d.get("endorsements")}
         for key, kind in REC_KEYS.items():
             recs = d.get(key)
             if not isinstance(recs, list):

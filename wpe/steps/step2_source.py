@@ -1,6 +1,6 @@
 """Step 2: pull everything, in the user's fill order, per investor.
 
-Endorsements and recommendations (named, with the words said) are warm and skip screening.
+Recommendations received and given (exact text, name, link) are warm and skip screening.
 Posts: no names are taken from post text. Their own last 50 posts only give the post links;
 comments on those posts are pulled, then the replies under each comment that has replies.
 A commenter is a two-way candidate only when the investor replied in that thread.
@@ -339,7 +339,7 @@ def run(ctx):
                 take_positions(st, output)
         warm_names = set()
         if reply is not None and cat in POSITION_CATS:
-            # endorsements / recommendations: warm, no screening, with the words said
+            # recommendations received / given: warm, no screening, with the exact text
             for name, li, rec in endorsements(output):
                 warm_names.add(norm_name(name))
                 new += emit(st, name, li, "linkedin_recommendations", tool, raw_key, rec, warm=True)
