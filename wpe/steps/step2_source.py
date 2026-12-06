@@ -140,7 +140,6 @@ def run(ctx):
                 heapq.heappush(heap, ((st.inv["fit_rank"],) + order, next(st.seq), st.inv["id"], ct, tl, ip, pr))
                 with st.lock:
                     st.pending += 1
-            ctx.ledger.set_backlog(STEP, len(heap))
             cv.notify_all()
 
     def handle(st, ctype, tool, inp, reply, raw_key):
@@ -186,7 +185,6 @@ def run(ctx):
                 if not heap:
                     return
                 prio, _, inv_id, ctype, tool, inp, price = heapq.heappop(heap)
-                ctx.ledger.set_backlog(STEP, len(heap))
             st = states[inv_id]
             try:
                 if st.done or ctype in st.stopped_types or ctx.ledger.bell_rang():
@@ -231,7 +229,6 @@ def run(ctx):
                 heapq.heappush(heap, ((inv["fit_rank"],) + order, id(inp), inv["id"], ctype, tool, inp, price))
                 n += 1
             st.pending = n
-            ctx.ledger.set_backlog(STEP, len(heap))
             cv.notify_all()
         if n == 0:
             finish(st, "no allowed calls")

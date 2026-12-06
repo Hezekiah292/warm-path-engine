@@ -80,20 +80,20 @@ def classify(person, investor, held=None):
 
 
 class Book:
-    """Per-investor people, merged by LinkedIn profile, else by normalised name."""
+    """Per-investor people, one per LinkedIn profile (a name-only mention waits for resolution)."""
 
     def __init__(self):
         self.people = {}
-        self.alias = {}
 
     def add(self, c):
         n = norm_name(c["name"])
-        key = c["linkedin"] or self.alias.get(n) or ("name:" + n)
+        # a name-only mention is never attached to a same-named profile found earlier
+        # (that would depend on arrival order); it is resolved on its own (cached, free
+        # when repeated) and same-person merging happens at the final step
+        key = c["linkedin"] or ("name:" + n)
         p = self.people.get(key)
         if p is None:
             p = self.people[key] = {"name": c["name"], "linkedin": c["linkedin"], "evidence": []}
-        if c["linkedin"]:
-            self.alias[n] = key
         ev = {k: c[k] for k in ("category", "tool", "raw_key", "record")}
         if ev not in p["evidence"]:  # a replayed (cached) reply adds nothing new
             p["evidence"].append(ev)
@@ -106,7 +106,6 @@ class Book:
             self.people[li]["evidence"] += [e for e in p["evidence"] if e not in self.people[li]["evidence"]]
         else:
             self.people[li] = p
-        self.alias[norm_name(p["name"])] = li
         return li, self.people[li]
 
 

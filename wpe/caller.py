@@ -72,6 +72,10 @@ class Caller:
             else:
                 return None
         try:
+            hit = self.cached(tool, inp)  # saved while we waited for our turn: answer free
+            if hit is not None:
+                self.stats["cache_hits"] += 1
+                return hit
             return self._call_claimed(key, investor, tool, inp, price)
         finally:
             self.ledger.unclaim(key)
@@ -81,17 +85,14 @@ class Caller:
             if not self.ledger.reserve(investor, self.step, price):
                 return None  # cap or budget reached
             charged = False
-            self.ledger.want(self.step)
-            got = False
+            ticket = self.ledger.request(self.step)
             try:
-                while not self.ledger.acquire(self.step):
+                while not self.ledger.granted(ticket):
                     if self.ledger.bell_rang():
+                        self.ledger.cancel(self.step, ticket)
                         self._log_dropped(key, {"investor": investor, "tool": tool, "stage": "waiting"})
                         return None
-                    if not self._wait_unpaused():
-                        return None
                     time.sleep(0.002)
-                got = True
                 try:
                     reply, raw = self._post_and_wait(key, investor, tool, inp)
                 finally:
@@ -108,8 +109,6 @@ class Caller:
                     return reply
                 self.stats["empty_retries"] += 1
             finally:
-                if not got:
-                    self.ledger.want(self.step, -1)
                 if not charged:
                     self.ledger.settle(investor, self.step, price, 0.0)
         append_jsonl(self.events, {"left_empty": key, "tool": tool, "investor": investor})
@@ -176,10 +175,10 @@ def drain_open(run_dir, transport_spec, max_wait=600):
     """Rule 8: before a restart, every call still in flight is finished and saved.
     Posted run IDs are polled (never re-posted)."""
     from .ledger import Ledger
-    led = Ledger(["s2", "s3"], "s3", 0, time.time() + max_wait)
+    led = Ledger(["s2", "s3", "b2", "b3"], ["s3", "b3"], 0, time.time() + max_wait)
     client = monid.MonidClient(monid.make_transport(transport_spec))
     saved = 0
-    for step in ("s2", "s3"):
+    for step in ("s2", "s3", "b2", "b3"):
         c = Caller(run_dir, client, led, step)
         for p, reply in c.resume_open():
             saved += reply is not None

@@ -10,14 +10,16 @@ The agent:
 - merges people who are the same person (rule 22).
 """
 import json
+import time
 import os
 import urllib.request
 
-from ..io import append_jsonl
+from ..io import append_jsonl, read_jsonl
 from .step3_sort import CONTEXT_UNKNOWN
 
 STEP = "s5"
 MODEL = "claude-opus-5-5"
+AGENTS = 20  # Opus agents at the same time per session, all started by code at step 5
 DECISIONS = {"keep", "drop", "investment_only"}
 DROP_REASONS = {"no_two_way_sign", "register_investor", "register_other_target",
                 "register_target_contact", "register_celebrity", "register_billionaire"}
@@ -116,39 +118,153 @@ def place_context_unknown(keep, dec):
     return out + unplaced
 
 
+def _merge_groups(people, extra):
+    """Same person: same LinkedIn profile, plus the groups the filter named. Union-find."""
+    parent = {p["key"]: p["key"] for p in people}
+
+    def find(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+    by_li = {}
+    for p in people:
+        if p.get("linkedin"):
+            by_li.setdefault(p["linkedin"], []).append(p["key"])
+    for g in list(by_li.values()) + [[k for k in g if k in parent] for g in extra]:
+        for k in g[1:]:
+            parent[find(k)] = find(g[0])
+    groups = {}
+    for k in parent:
+        groups.setdefault(find(k), []).append(k)
+    return [g for g in groups.values() if len(g) > 1]
+
+
+def _inv_key(inv):
+    from ..extract import linkedin_profile, norm_name
+    return linkedin_profile(inv.get("linkedin") or "") or "name:" + norm_name(inv.get("name") or "")
+
+
 def run(ctx, agent=None):
+    """The only agent in the workflow. Both parts feed it; it writes each part's own rows
+    and the merged rows (same people merged)."""
+    from ..io import Tail
+    from .step4_rank import rank_key
     agent = agent or ctx.agent or AnthropicAgent()
     out = os.path.join(ctx.run_dir, "s5_final.jsonl")
-    people = {}
-    targets = [i.get("name") for i in ctx.all_investors()]
-    for item in ctx.upstream("s4_ranked.jsonl"):
-        ctx.check_code()
-        inv_id = item["investor"]
-        if item["type"] == "ranked_person":
-            people.setdefault(inv_id, {})[item["key"]] = item
-            continue
-        latest = people.pop(inv_id, {})
-        ranked = [latest[k] for k in item["order"] if k in latest]
-        inv = ctx.investor(inv_id)
-        if not ranked:
-            append_jsonl(out, {"type": "investor_final", "investor": inv_id, "kept": 0})
-            continue
+    parts = ctx.intake.get("parts") or [["A", ctx.run_dir]]
+    invs, expected = {}, {}
+    for label, d in parts:
+        for inv in read_jsonl(os.path.join(d, "s1_investors.jsonl")):
+            invs[(label, inv["id"])] = inv
+            expected.setdefault(_inv_key(inv), set()).add(label)
+    targets = sorted({i.get("name") for i in invs.values()})
+    tails = {label: Tail(os.path.join(d, "s4_ranked.jsonl")) for label, d in parts}
+    people = {label: {} for label, _ in parts}
+    ready, done_parts, handled = {}, set(), set()
+    limit = ctx.intake["warm_paths_per_target"]
+
+    import queue
+    import threading
+    waiting = queue.Queue()
+    log = os.path.join(ctx.run_dir, "s5_agents.jsonl")
+
+    def agent_worker(n):
+        """One of the 20 agents: takes the next waiting investor the moment it is free."""
+        while True:
+            item = waiting.get()
+            if item is None:
+                return
+            ikey, got = item
+            append_jsonl(log, {"event": "start", "agent": n, "investor": ikey, "t": time.time()})
+            try:
+                work(ikey, got)
+            finally:
+                append_jsonl(log, {"event": "end", "agent": n, "investor": ikey, "t": time.time()})
+
+    agents = [threading.Thread(target=agent_worker, args=(n,), daemon=True) for n in range(AGENTS)]
+    for t in agents:
+        t.start()
+
+    def finish(ikey):
+        got = ready.pop(ikey)
+        handled.add(ikey)
+        append_jsonl(log, {"event": "waiting", "investor": ikey, "t": time.time()})
+        waiting.put((ikey, got))
+
+    def work(ikey, got):
+        union = sorted([p for lst in got.values() for p in lst], key=rank_key)
+        inv = next(iter(got.values()))[0]["_inv"] if any(got.values()) else None
+        if not union:
+            append_jsonl(out, {"type": "investor_final", "investor": ikey, "kept": 0})
+            return
         slim = [{"key": p["key"], "name": p["name"], "linkedin": p["linkedin"], "tier": p["tier_name"],
-                 "flags": p.get("flags", []),
-                 "invested": p["invested"], "evidence": [e.get("record") for e in p["evidence"]][:40]}
-                for p in ranked]
+                 "flags": p.get("flags", []), "invested": p["invested"],
+                 "evidence": [e.get("record") for e in p["evidence"]][:40]} for p in union]
         others = [t for t in targets if t != inv.get("name")]
-        text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps(inv), json.dumps(others), json.dumps(slim)))
-        append_jsonl(os.path.join(ctx.run_dir, "s5_agent_raw.jsonl"), {"investor": inv_id, "text": text})
-        keep, inv_only, dropped = apply_decisions(ranked, _parse(text))
-        limit = ctx.intake["warm_paths_per_target"]
-        for rank, p in enumerate(keep[:limit], 1):
-            append_jsonl(out, {"type": "row", "sheet": "warm_paths", "investor": inv_id, "rank": rank, **_row(p, inv)})
-        for p in inv_only:
-            append_jsonl(out, {"type": "row", "sheet": "investment_only", "investor": inv_id, **_row(p, inv)})
-        for p in dropped:
-            append_jsonl(out, {"type": "row", "sheet": "dropped", "investor": inv_id, **_row(p, inv)})
-        append_jsonl(out, {"type": "investor_final", "investor": inv_id, "kept": min(len(keep), limit)})
+        text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps({k: v for k, v in inv.items() if not k.startswith("_")}),
+                               json.dumps(others), json.dumps(slim)))
+        append_jsonl(os.path.join(ctx.run_dir, "s5_agent_raw.jsonl"), {"investor": ikey, "text": text})
+        result = _parse(text)
+        views = [(label, [p for p in union if p["_part"] == label]) for label in sorted(got)]
+        views.append(("merged", union))
+        for label, ps in views:
+            if not ps:
+                continue
+            keys = {p["key"] for p in ps}
+            groups = _merge_groups(ps, [[k for k in g if k in keys] for g in result.get("merge", [])])
+            keep, inv_only, dropped = apply_decisions(ps, {"decisions": result.get("decisions", []), "merge": groups})
+            pinv = inv if label == "merged" else ps[0]["_inv"]
+            for rank, p in enumerate(keep[:limit], 1):
+                append_jsonl(out, {"type": "row", "part": label, "sheet": "warm_paths", "investor": ikey,
+                                   "rank": rank, **_row(p, pinv)})
+            for p in inv_only:
+                append_jsonl(out, {"type": "row", "part": label, "sheet": "investment_only", "investor": ikey,
+                                   **_row(p, pinv)})
+            for p in dropped:
+                append_jsonl(out, {"type": "row", "part": label, "sheet": "dropped", "investor": ikey,
+                                   **_row(p, pinv)})
+        append_jsonl(out, {"type": "investor_final", "investor": ikey, "parts": sorted(got)})
+
+    def try_finish(ikey):
+        if ikey in ready and expected[ikey] <= set(ready[ikey]) | done_parts:
+            finish(ikey)
+
+    while len(done_parts) < len(parts):
+        moved = False
+        for label, d in parts:
+            if label in done_parts:
+                continue
+            upstream_done = os.path.exists(os.path.join(d, "s4.done"))  # written after its last row
+            items = tails[label].poll()
+            moved |= bool(items)
+            for item in items:
+                ctx.check_code()
+                key = (label, item["investor"])
+                if item["type"] == "ranked_person":
+                    people[label].setdefault(item["investor"], {})[item["key"]] = item
+                    continue
+                latest = people[label].pop(item["investor"], {})
+                inv = invs[key]
+                ranked = [dict(latest[k], key=f"{label}:{k}", _part=label, _inv=inv)
+                          for k in item["order"] if k in latest]
+                ikey = _inv_key(inv)
+                ready.setdefault(ikey, {})[label] = ranked
+                if not ranked:
+                    ready[ikey][label] = []
+                try_finish(ikey)
+            if upstream_done and not items:
+                done_parts.add(label)
+                for ikey in list(ready):
+                    try_finish(ikey)
+        if not moved:
+            time.sleep(0.01)
+    for ikey in list(ready):
+        finish(ikey)
+    for _ in agents:
+        waiting.put(None)
+    for t in agents:
+        t.join()
 
 
 def _row(p, inv):

@@ -1,0 +1,52 @@
+"""Step 5 runs up to 20 Opus agents at once; code gives each free agent the next waiting
+investor at once; no agent starts before step 5."""
+import json
+import os
+
+from tests.fake_opus import SlowOpus
+from wpe import run
+from wpe.io import read_jsonl
+from wpe.steps.step5_filter import AGENTS
+
+EPS = 0.08
+
+
+def test_final_agents_20_at_once_free_agent_takes_next_none_before_step5(env, tmp_path):
+    investors = [{"name": f"Inv {i}", "firm": f"Firm {i}", "linkedin": f"https://www.linkedin.com/in/inv{i}",
+                  "fit": 100 - i} for i in range(60)]
+    e = env(investors=investors)
+    calls = str(tmp_path / "agent_calls.jsonl")
+    res = run.start(e["run_dir"], e["investors"], e["answers"], lambda q: "no", e["scenario"],
+                    SlowOpus(1.5, calls), workers=50)
+    assert res["status"] == "done"
+    ev = sorted(read_jsonl(os.path.join(e["run_dir"], "s5_agents.jsonl")), key=lambda x: (x["t"], x["event"] != "end"))
+    starts = [x for x in ev if x["event"] == "start"]
+    assert len(starts) == 60
+
+    # 1. never more than 20 at once (and all 20 were used)
+    busy = peak = 0
+    for x in ev:
+        busy += {"start": 1, "end": -1}.get(x["event"], 0)
+        peak = max(peak, busy)
+        assert busy <= AGENTS
+    assert peak == AGENTS
+
+    # 2. a free agent always picks up the next waiting investor: no gap where an
+    #    investor waited while an agent was free
+    busy = queued = 0
+    for a, b in zip(ev, ev[1:]):
+        busy += {"start": 1, "end": -1}.get(a["event"], 0)
+        queued += {"waiting": 1, "start": -1}.get(a["event"], 0)
+        if queued > 0 and busy < AGENTS:
+            assert b["t"] - a["t"] < EPS, (a, b)
+
+    # 3. no agent before step 5: only the step 5 process calls it, and only after step 4 ranked that investor
+    s5 = int(open(os.path.join(e["run_dir"], "s5.pid")).read())
+    assert {r["pid"] for r in read_jsonl(calls)} == {s5}
+    ranked = {r["investor"]: r["t"] for r in read_jsonl(os.path.join(e["run_dir"], "s4_ranked.jsonl"))
+              if r["type"] == "investor_ranked"}
+    ids = {i["id"]: i["linkedin"] for i in read_jsonl(os.path.join(e["run_dir"], "s1_investors.jsonl"))}
+    by_li = {li: ranked[i] for i, li in ids.items()}
+    for x in starts:
+        assert x["t"] >= by_li[x["investor"]]
+    assert json.dumps(res["delivery"]["files"]["merged"])

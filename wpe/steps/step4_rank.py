@@ -1,6 +1,7 @@
 """Step 4: code ranks. By the step 3 order, then by more data ("beats":
 most qualified first, then more data). Each person is passed on as soon as ranked."""
 import os
+import time
 
 from ..io import append_jsonl
 
@@ -28,5 +29,5 @@ def run(ctx):
             append_jsonl(out, dict(item, type="ranked_person", data=list(data_score(item))))
         elif item["type"] == "investor_done":
             people = sorted(latest.pop(inv, {}).values(), key=rank_key)
-            append_jsonl(out, {"type": "investor_ranked", "investor": inv,
+            append_jsonl(out, {"type": "investor_ranked", "t": time.time(), "investor": inv,
                                "order": [p["key"] for p in people], "reason": item.get("reason")})

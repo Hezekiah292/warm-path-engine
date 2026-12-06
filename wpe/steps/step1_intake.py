@@ -25,6 +25,7 @@ ACTIVITY_POSTS = 50
 # Profile pulls whose reply carries the investor's positions (rule: reviews + invested).
 POSITION_CATS = {"linkedin_recommendations", "linkedin_profile"}
 RESOLVE = "linkedin_resolve"
+DEEPER = "deeper"  # Part B only: go deeper on a relationship already found
 MIN_MENTION_QUERIES = 3
 
 
@@ -39,17 +40,20 @@ def _ask_until(ask, question, parse):
     return parse(str(ans).strip())
 
 
-def load_investors(path):
+def load_investors(path, columns=None):
+    """columns: {"name": ..., "firm": ..., "linkedin": ..., "fit": ...} when the list uses other headers."""
     if path.endswith(".json"):
         with open(path, newline="") as f:
             rows = json.load(f)
     else:
         with open(path, newline="") as f:
             rows = list(csv.DictReader(f))
+    if columns:
+        rows = [dict(r, **{k: r.get(v) for k, v in columns.items()}) for r in rows]
     return rows
 
 
-def fit_sort(rows, ask):
+def fit_sort(rows, ask, id_prefix=""):
     if not rows:
         raise Missing("investor list is empty")
     if any(str(r.get("fit", "")).strip() == "" for r in rows):
@@ -61,7 +65,7 @@ def fit_sort(rows, ask):
     ranked = sorted(rows, key=lambda r: -float(r["fit"]))  # stable: list order breaks ties
     for i, r in enumerate(ranked):
         r["fit_rank"] = i + 1
-        r.setdefault("id", f"inv{i + 1:04d}")
+        r["id"] = f"{id_prefix}inv{i + 1:04d}"
     return ranked
 
 
@@ -118,7 +122,7 @@ def _parse_time(v):
 def _check_tools(a, ask):
     tools = a["tools"]
     for cat, spec in list(tools.items()):
-        if cat not in SOURCE_ORDER and cat != RESOLVE:
+        if cat not in SOURCE_ORDER and cat not in (RESOLVE, DEEPER):
             raise Missing(f"unknown tool category {cat!r}")
         for t in spec if isinstance(spec, list) else [spec]:
             if "tool" not in t or "input" not in t:

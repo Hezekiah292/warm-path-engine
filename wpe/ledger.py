@@ -22,13 +22,20 @@ class Ledger:
         self._secret = approval_secret
         self.approved = set()
         self.calling_steps = list(calling_steps)
-        self.last_calling = last_calling_step
+        self.last_calling = set([last_calling_step] if isinstance(last_calling_step, str) else last_calling_step)
         self.total_budget = float(total_budget)
         self.bell_ts = float(bell_ts)
-        self.allot = {s: 0 for s in calling_steps}
+        # credits, the investor sourcing engine's way: a step asks for a credit; if
+        # one is free and nobody is parked it is granted at once, otherwise the call
+        # is parked (first in, first out) and handed a credit the moment one frees.
         self.inflight = {s: 0 for s in calling_steps}
-        self.waiting = {s: 0 for s in calling_steps}   # calls blocked on a credit right now
-        self.backlog = {s: 0 for s in calling_steps}   # calls queued inside the step
+        self.used = {s: 0 for s in calling_steps}
+        self.resets = {s: 0 for s in calling_steps}
+        self.parked = {s: [] for s in calling_steps}
+        self.granted_tickets = set()
+        self.first_caller = None
+        self.inflight_total = 0
+        self._ticket = 0
         self.peak_total = 0
         self.caps, self.spent, self.running = {}, {}, set()
         self.claims = set()
@@ -36,56 +43,82 @@ class Ledger:
         self.low_balance_msg = None
 
     # ---- credits (rule 2) ----
-    def _free(self):
-        return MAX_IN_FLIGHT - sum(self.allot.values())
+    def _grant(self, step):
+        self.inflight[step] += 1
+        self.used[step] += 1
+        self.inflight_total += 1
+        self.peak_total = max(self.peak_total, self.inflight_total)
+        assert self.inflight_total <= MAX_IN_FLIGHT
+
+    def _neediest(self):
+        """First calling step first; then the step with the most calls parked now."""
+        fc = self.first_caller
+        if fc is not None and self.parked[fc]:
+            return fc
+        best = max(self.calling_steps, key=lambda s: len(self.parked[s]))
+        return best if self.parked[best] else None
 
     def _hand_out(self):
-        free = self._free()
-        if free <= 0:
-            return
-        w = {s: self.waiting[s] + self.backlog[s] for s in self.calling_steps}
-        cands = [s for s in self.calling_steps if w[s] > 0]
-        if not cands:
-            return
-        # most waiting wins; on a tie the earlier step (first calling step first)
-        target = max(cands, key=lambda s: (w[s], -self.calling_steps.index(s)))
-        need = w[target] - (self.allot[target] - self.inflight[target])
-        if need > 0:
-            self.allot[target] += min(free, need)
+        while self.inflight_total < MAX_IN_FLIGHT and not self.paused:
+            who = self._neediest()
+            if who is None:
+                return
+            t = self.parked[who].pop(0)
+            self._grant(who)
+            self.granted_tickets.add(t)
 
-    def set_backlog(self, step, n):
+    def request(self, step):
+        """Returns a ticket; poll granted(ticket). Granted at once if a credit is free and nobody is parked."""
         with self.lock:
-            self.backlog[step] = n
-            self._hand_out()
+            if self.first_caller is None:
+                self.first_caller = step
+            self._ticket += 1
+            t = self._ticket
+            if not self.paused and self.inflight_total < MAX_IN_FLIGHT and self._neediest() is None:
+                self._grant(step)
+                self.granted_tickets.add(t)
+            else:
+                self.parked[step].append(t)
+            return t
 
-    def want(self, step, n=1):
+    def granted(self, ticket):
         with self.lock:
-            self.waiting[step] += n
-            self._hand_out()
-
-    def acquire(self, step):
-        with self.lock:
-            if self.paused:
-                return False
-            self._hand_out()
-            if self.inflight[step] < self.allot[step]:
-                self.inflight[step] += 1
-                self.waiting[step] = max(0, self.waiting[step] - 1)
-                self.peak_total = max(self.peak_total, sum(self.inflight.values()))
+            if ticket in self.granted_tickets:
+                self.granted_tickets.discard(ticket)
                 return True
             return False
+
+    def cancel(self, step, ticket):
+        """Bell or pause: a parked call is given up. A credit it already got is given back."""
+        with self.lock:
+            if ticket in self.parked[step]:
+                self.parked[step].remove(ticket)
+                return
+        if self.granted(ticket):
+            self.release(step)
+
+    def acquire(self, step):
+        """Single non-blocking try (tests and simple callers)."""
+        t = self.request(step)
+        if self.granted(t):
+            return True
+        self.cancel(step, t)
+        return False
 
     def release(self, step):
         with self.lock:
             self.inflight[step] -= 1
-            if self.inflight[step] == 0:
-                self.allot[step] = 0  # all replies in -> credits reset
+            self.inflight_total -= 1
+            if self.inflight[step] == 0 and not self.parked[step]:
+                self.used[step] = 0  # every reply of the calls this step sent is in
+                self.resets[step] += 1
             self._hand_out()
 
     def snapshot(self):
         with self.lock:
-            return {"allot": dict(self.allot), "inflight": dict(self.inflight),
-                    "waiting": dict(self.waiting), "backlog": dict(self.backlog), "peak_total": self.peak_total,
+            return {"inflight": dict(self.inflight), "used": dict(self.used), "resets": dict(self.resets),
+                    "parked": {k: len(v) for k, v in self.parked.items()}, "first_caller": self.first_caller,
+                    "inflight_total": self.inflight_total, "peak_total": self.peak_total,
                     "caps": dict(self.caps), "spent": {k: dict(v) for k, v in self.spent.items()},
                     "paused": self.paused, "total_spent": self._total_spent()}
 
@@ -114,7 +147,7 @@ class Ledger:
             inv_spent = sum(self.spent[inv].values())
             if inv_spent + amount > self.caps[inv] + 1e-12:
                 return False
-            if step != self.last_calling:
+            if step not in self.last_calling:
                 if self.spent[inv].get(step, 0.0) + amount > STEP_SHARE * self.caps[inv] + 1e-12:
                     return False
             self.spent[inv][step] = self.spent[inv].get(step, 0.0) + amount
@@ -181,6 +214,7 @@ class Ledger:
         with self.lock:
             self.paused = False
             self.low_balance_msg = None
+            self._hand_out()
 
     def is_paused(self):
         return self.paused

@@ -57,6 +57,13 @@ class FakeTransport:
             status = "COMPLETED"
             page = str((inp.get("queryParams") or {}).get("page", ""))
             out = spec.get("by_input", {}).get(key, spec.get("pages", {}).get(page, spec.get("output")))
+            if spec.get("echo"):  # answers about whatever was asked (name -> a profile; page -> its text)
+                qp = inp.get("queryParams") or {}
+                if spec["echo"] == "profile":
+                    q = qp.get("q", "")
+                    out = [{"name": q, "url": "https://www.linkedin.com/in/" + "-".join(q.lower().split())}]
+                else:
+                    out = {"results": [{"text": " | ".join(str(v) for v in qp.values())}]}
         run = {"id": rid, "status": status, "output": out, "cost": spec.get("cost", 0.0),
                "ready_at": time.time() + spec.get("delay", 0.0)}
         with open(os.path.join(self.dir, "runs", rid + ".json"), "w") as f:

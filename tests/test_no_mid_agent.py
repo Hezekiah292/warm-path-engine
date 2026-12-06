@@ -12,7 +12,7 @@ from wpe import proc, run
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_RX = re.compile(r"anthropic|claude|openai|gemini|/v1/messages|\bllm\b|completions|step5_filter|"
                       r"\bagent\s*\(|ctx\.agent|AnthropicAgent|MODEL\b", re.I)
-CODE_ONLY = ["steps/step1_intake.py", "steps/step2_source.py", "steps/step3_sort.py", "steps/step4_rank.py",
+CODE_ONLY = ["steps/step1_intake.py", "steps/step2_source.py", "steps/step3_sort.py", "steps/step4_rank.py", "steps/stepb2_raw.py",
              "caller.py", "ledger.py", "extract.py", "io.py", "rawstore.py", "toolstats.py", "monid.py"]
 
 

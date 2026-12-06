@@ -36,3 +36,18 @@ class RecordingOpus(FakeOpus):
         with open(self.log_path, "a") as f:
             f.write(json.dumps({"pid": os.getpid()}) + "\n")
         return super().__call__(prompt)
+
+
+class SlowOpus(FakeOpus):
+    """Takes `delay` seconds per investor and logs its process id, so tests can see concurrency."""
+
+    def __init__(self, delay, log_path):
+        self.delay, self.log_path = delay, log_path
+
+    def __call__(self, prompt):
+        import os
+        import time
+        with open(self.log_path, "a") as f:
+            f.write(json.dumps({"pid": os.getpid(), "t": time.time()}) + "\n")
+        time.sleep(self.delay)
+        return super().__call__(prompt)

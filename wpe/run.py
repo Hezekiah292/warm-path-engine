@@ -15,11 +15,17 @@ from .ledger import LedgerManager
 from .proc import step_main
 from .steps import step1_intake, step6_deliver
 
-CALLING = ["s2", "s3"]
-LAST_CALLING = "s3"
-PROCESS_STEPS = ["s2", "s3", "s4", "s5"]
-FINAL_AGENT_STEP = "s5"  # the only step with an agent; steps 1-4 are code only
+CALLING = ["s2", "s3", "b2", "b3"]
+LAST_CALLING = ["s3", "b3"]  # each part's LinkedIn resolution
+PART_STEPS = {"A": ["s2", "s3", "s4"], "B": ["b2", "b3", "b4"]}
+PROCESS_STEPS = ["s2", "s3", "s4", "b2", "b3", "b4", "s5"]
+FINAL_AGENT_STEP = "s5"  # the only step with an agent; steps 1-4 of both parts are code only
 DERIVED = ["s3_sorted.jsonl", "s4_ranked.jsonl", "s5_final.jsonl", "s5_agent_raw.jsonl"]
+
+
+def part_dirs(run_dir, labels):
+    """Part A works in the run folder; Part B in its own folder inside it."""
+    return [[lb, run_dir if lb == "A" else os.path.join(run_dir, lb)] for lb in labels]
 
 
 class Session:
@@ -45,40 +51,71 @@ class Session:
 
 def start(run_dir, investors_path, answers, ask, transport_spec="http", agent=None,
           workers=600, poll=0.02):
+    """answers["parts"]: ["A"], ["B"] or ["A", "B"] (default ["A"]).
+    Part B needs answers["partb"] = {"raw_calls", "investors", "columns"?}."""
+    labels = list(answers.get("parts") or ["A"])
     ans = step1_intake.intake(answers, ask)
-    ranked = step1_intake.fit_sort(step1_intake.load_investors(investors_path), ask)
-    step1_intake.write(run_dir, ranked, ans)
-    open(os.path.join(run_dir, "s1.done"), "w").close()
+    ans["parts"] = part_dirs(run_dir, labels)
+    ans["_leader_dir"] = run_dir
+    for label, d in ans["parts"]:
+        os.makedirs(d, exist_ok=True)
+        if label == "A":
+            rows = step1_intake.load_investors(investors_path)
+        else:
+            pb = ans["partb"]
+            rows = step1_intake.load_investors(pb["investors"], pb.get("columns"))
+        ranked = step1_intake.fit_sort(rows, ask, "" if label == "A" else label + "-")
+        step1_intake.write(d, ranked, ans)
+        open(os.path.join(d, "s1.done"), "w").close()
     return drive(run_dir, ans, ask, transport_spec, agent, workers, poll)
 
 
+def _spawn(ctx, step, ans, ledger, frozen, transport_spec, agent, workers):
+    d = dict(ans["parts"])["B" if step.startswith("b") else "A"] if step != "s5" else ans["_leader_dir"]
+    p = ctx.Process(target=step_main, name=step, args=(step, d, ans, ledger, frozen, transport_spec,
+                                                     agent if step == FINAL_AGENT_STEP else None, workers))
+    p.start()
+    return p
+
+
 def drive(run_dir, ans, ask, transport_spec, agent, workers, poll):
+    from .codelock import file_hashes
     approvals = Approvals()
     frozen = code_hash()
+    start_hashes = file_hashes()
     with open(os.path.join(run_dir, "frozen_code.txt"), "w") as f:
         f.write(frozen)
+    labels = [lb for lb, _ in ans["parts"]]
+    dirs = [d for _, d in ans["parts"]]
+    steps = [st for lb in labels for st in PART_STEPS[lb]] + ["s5"]
+    step_dirs = {st: (dict(ans["parts"])["B"] if st.startswith("b") else run_dir) for st in steps}
+    events = os.path.join(run_dir, "events.jsonl")
     mgr = LedgerManager()
     mgr.start()
     try:
         ledger = mgr.Ledger(CALLING, LAST_CALLING, ans["total_budget"], ans["bell_time"], approvals.secret)
-        ledger.seed_spent(read_jsonl(os.path.join(run_dir, "spend.jsonl")))
+        for d in dirs:
+            ledger.seed_spent(read_jsonl(os.path.join(d, "spend.jsonl")))
         ctx = mp.get_context("spawn")
-        procs = [ctx.Process(target=step_main, name=s, args=(s, run_dir, ans, ledger, frozen,
-                                                             transport_spec,
-                                                             agent if s == FINAL_AGENT_STEP else None, workers))
-                 for s in PROCESS_STEPS]
-        for p in procs:
-            p.start()
-        asked_low = False
-        while any(p.is_alive() for p in procs):
+        procs = {st: _spawn(ctx, st, ans, ledger, frozen, transport_spec, agent, workers) for st in steps}
+        asked_low, asked_code, last_code = False, set(), 0.0
+        while any(p.is_alive() for p in procs.values()):
             msg = ledger.pending_low_balance()
             if msg and not asked_low:
                 asked_low = True  # rule 9: ask once
                 ask(f"Monid refused for low balance ({msg[:120]}). Top up, then answer to resume.")
                 ledger.resume()
                 asked_low = False
+            if time.time() - last_code > 0.5:  # rules 10 + 11, the investor sourcing engine's way
+                last_code = time.time()
+                h = code_hash()
+                if h != frozen and h not in asked_code:
+                    asked_code.add(h)
+                    frozen = _code_change(h, frozen, start_hashes, dirs, step_dirs, procs, ask, approvals,
+                                          ledger, events, run_dir, ctx, ans, transport_spec, agent, workers)
+                    start_hashes = file_hashes() if frozen == h else start_hashes
             time.sleep(poll)
-        for p in procs:
+        for p in procs.values():
             p.join()
         snap = ledger.snapshot()
         bell = ledger.bell_rang()
@@ -86,11 +123,51 @@ def drive(run_dir, ans, ask, transport_spec, agent, workers, poll):
         mgr.shutdown()
     with open(os.path.join(run_dir, "ledger_final.json"), "w") as f:
         json.dump(snap, f, indent=2, sort_keys=True)
-    unfinished = read_jsonl(os.path.join(run_dir, "unfinished_at_bell.jsonl"))
+    errors = [e for d in dirs + [run_dir] for e in read_jsonl(os.path.join(d, "errors.jsonl"))]
+    if errors:  # a step that failed is never reported as done
+        return {"status": "failed", "errors": [{"step": e["step"], "error": e["error"]} for e in errors],
+                "ledger": snap}
+    unfinished = [u for d in dirs for u in read_jsonl(os.path.join(d, "unfinished_at_bell.jsonl"))]
     if bell and unfinished:
         return {"status": "bell", "unfinished": len(unfinished),
-                "dropped": len(read_jsonl(os.path.join(run_dir, "dropped_at_bell.jsonl")))}
-    return {"status": "done", "delivery": step6_deliver.deliver(run_dir, ask), "ledger": snap}
+                "dropped": sum(len(read_jsonl(os.path.join(d, "dropped_at_bell.jsonl"))) for d in dirs)}
+    return {"status": "done", "delivery": step6_deliver.deliver(run_dir, ask, ans["parts"]), "ledger": snap}
+
+
+def _code_change(h, frozen, start_hashes, dirs, step_dirs, procs, ask, approvals, ledger, events, run_dir,
+                 ctx, ans, transport_spec, agent, workers):
+    """Code stays frozen during a run. A change is put to the user only if it does not stop
+    the whole run; the question first lists exactly which calls, replies and rows would be
+    lost. Only the user's own "Approve" applies it (signed; an agent-written row is refused)."""
+    from .codelock import change_message, change_plan
+    from .io import append_jsonl
+    plan = change_plan(start_hashes, dirs, step_dirs)
+    append_jsonl(events, {"event": "code change mid-run", "old": frozen, "new": h, "plan": plan})
+    if plan["stops_whole_run"] or not plan["steps"]:
+        append_jsonl(events, {"event": "code stays frozen: change would stop the whole run; applies next run",
+                              "files": plan["stops_whole_run"]})
+        return frozen
+    ans_ = ask(change_message(plan))
+    if str(ans_).strip() != "Approve":
+        append_jsonl(events, {"event": "not approved: code stays frozen; applies next run", "hash": h})
+        return frozen
+    token = approvals.token_for(h)
+    append_jsonl(os.path.join(run_dir, "approvals.jsonl"), {"hash": h, "by": "user", "t": time.time(),
+                                                            "lost": plan["lost"]})
+    ledger.add_approval(h, token)
+    seen = set()
+    for c in plan["lost"]["calls"]:  # the listed calls: logged once, dropped
+        if c["runId"] not in seen:
+            seen.add(c["runId"])
+            append_jsonl(os.path.join(run_dir, "dropped_for_code_change.jsonl"), c)
+    for st in plan["steps"]:
+        p = procs.get(st)
+        if p is not None and p.is_alive():
+            p.terminate()
+            p.join()
+            procs[st] = _spawn(ctx, st, ans, ledger, h, transport_spec, agent, workers)
+    append_jsonl(events, {"event": "code change approved by user and applied", "hash": h, "steps": plan["steps"]})
+    return h
 
 
 def after_bell(run_dir, ask, new_bell, transport_spec="http", agent=None, workers=600, poll=0.02):
@@ -100,21 +177,27 @@ def after_bell(run_dir, ask, new_bell, transport_spec="http", agent=None, worker
         ans = json.load(f)
     ans["bell_time"] = step1_intake._parse_time(new_bell)
     if choice == "resume":
-        _reset_for_resume(run_dir)
+        for _, d in ans["parts"]:
+            _reset_for_resume(d)
         return drive(run_dir, ans, ask, transport_spec, agent, workers, poll)
     if choice == "restart":
         # rule 8: calls still in flight finish and are saved first; then a fresh run
         # folder starts (the old one is kept) and reuses every saved reply for free.
         from .caller import drain_open
-        drain_open(run_dir, transport_spec)
         new_dir = run_dir + "-restart"
-        os.makedirs(new_dir)
-        shutil.copytree(os.path.join(run_dir, "raw"), os.path.join(new_dir, "raw"))
-        shutil.copy(os.path.join(run_dir, "raw_manifest.jsonl"), new_dir)
-        shutil.copy(os.path.join(run_dir, "s1_investors.jsonl"), new_dir)
-        with open(os.path.join(new_dir, "intake.json"), "w") as f:
-            json.dump(ans, f)
-        open(os.path.join(new_dir, "s1.done"), "w").close()
+        old_parts = ans["parts"]
+        ans["parts"] = part_dirs(new_dir, [lb for lb, _ in old_parts])
+        ans["_leader_dir"] = new_dir
+        for (lb, d), (_, nd) in zip(old_parts, ans["parts"]):
+            drain_open(d, transport_spec)
+            os.makedirs(nd, exist_ok=True)
+            if os.path.isdir(os.path.join(d, "raw")):
+                shutil.copytree(os.path.join(d, "raw"), os.path.join(nd, "raw"))
+                shutil.copy(os.path.join(d, "raw_manifest.jsonl"), nd)
+            shutil.copy(os.path.join(d, "s1_investors.jsonl"), nd)
+            with open(os.path.join(nd, "intake.json"), "w") as f:
+                json.dump(ans, f)
+            open(os.path.join(nd, "s1.done"), "w").close()
         return drive(new_dir, ans, ask, transport_spec, agent, workers, poll)
     raise ValueError("answer was neither resume nor restart")
 

@@ -13,7 +13,8 @@ from tests.fake_opus import FakeOpus
 from tests.conftest import scenario, tools
 from wpe import monid, run
 from wpe.caller import Caller
-from wpe.codelock import Approvals, CodeChanged, CodeLock, code_hash, loss_report
+from wpe import codelock
+from wpe.codelock import Approvals, CodeLock, code_hash, loss_report
 from wpe.io import append_jsonl, read_jsonl, read_lines
 from wpe.ledger import MAX_IN_FLIGHT, Ledger
 from wpe.rawstore import RawStore, SealError
@@ -65,26 +66,33 @@ def test_rule_01_steps_are_separate_processes_and_items_stream(env):
 # ---- rule 2 ----
 def test_rule_02_600_in_flight_first_step_then_most_waiting_reset():
     led = Ledger(["s2", "s3"], "s3", 100, time.time() + 60)
-    led.set_backlog("s2", 1000)
-    got = sum(led.acquire("s2") for _ in range(1000))
-    assert got == MAX_IN_FLIGHT and led.snapshot()["allot"]["s2"] == 600
-    led.want("s3", 5)
-    assert not led.acquire("s3")  # all credits are with the first calling step
-    led.set_backlog("s2", 0)
-    for _ in range(600):
+    tickets = [led.request("s2") for _ in range(1000)]
+    got = [t for t in tickets if led.granted(t)]
+    assert len(got) == MAX_IN_FLIGHT                 # all 600 to the first calling step
+    s3 = [led.request("s3") for _ in range(5)]
+    assert not any(led.granted(t) for t in s3)       # parked: first calling step still has calls parked
+    for _ in range(400):
+        led.release("s2")                            # each freed credit goes to s2's parked calls first
+    snap = led.snapshot()
+    assert snap["parked"] == {"s2": 0, "s3": 5} and snap["inflight"]["s2"] == 600
+    led.release("s2")
+    assert sum(led.granted(t) for t in s3) == 1      # then to the step with calls parked
+    for _ in range(599):
         led.release("s2")
     snap = led.snapshot()
-    assert snap["allot"]["s2"] == 0 and snap["inflight"]["s2"] == 0  # reset when all replies in
-    assert led.acquire("s3")  # credits went to the step with calls waiting
-    assert led.snapshot()["peak_total"] == 600
+    assert snap["used"]["s2"] == 0 and snap["resets"]["s2"] == 1   # reset once all its replies are in
+    assert snap["peak_total"] == 600 and snap["inflight_total"] == 5
 
 
 def test_rule_02_most_waiting_wins():
-    led = Ledger(["s2", "s3"], "s3", 100, time.time() + 60)
-    led.backlog["s2"], led.waiting["s3"] = 3, 10
-    led._hand_out()
-    snap = led.snapshot()
-    assert snap["allot"]["s3"] == 10 and snap["allot"]["s2"] == 0
+    led = Ledger(["s2", "s3", "b2"], ["s3"], 100, time.time() + 60)
+    for _ in range(600):
+        led.request("s2")
+    assert led.snapshot()["first_caller"] == "s2"  # s2 has nothing parked: most parked wins
+    a = [led.request("s3") for _ in range(2)]
+    b = [led.request("b2") for _ in range(7)]
+    led.release("s2")
+    assert any(led.granted(t) for t in b) and not any(led.granted(t) for t in a)
 
 
 # ---- rule 3 ----
@@ -205,25 +213,49 @@ def test_rule_09_low_balance_pauses_and_asks_once(env):
 # ---- rules 10 + 11 ----
 def test_rule_10_11_code_lock(tmp_path, monkeypatch):
     frozen = code_hash()
-    lock = CodeLock(frozen)
-    assert lock.check()
-    monkeypatch.setattr("wpe.codelock.code_hash", lambda root=None: "changed")
-    with pytest.raises(CodeChanged):
-        lock.check()
     ap = Approvals()
     led = Ledger(["s2"], "s2", 1, time.time() + 60, ap.secret)
-    assert not led.add_approval("changed", "agent-written-token")       # agent approval refused
-    assert ap.approve_interactive("changed", [], False, inp=lambda q: "Approve", isatty=False) is None
-    assert ap.approve_interactive("changed", [], True, inp=lambda q: "Approve", isatty=True) is None  # would stop run
-    shown = []
-    tok = ap.approve_interactive("changed", ["calls in flight: 2"], False, inp=lambda q: "Approve",
-                                 out=shown.append, isatty=True)
-    assert shown[1].strip() == "calls in flight: 2"                     # loss shown first
-    assert led.add_approval("changed", tok)
-    lock2 = CodeLock(frozen, check_token=led.is_approved)
-    assert lock2.check()
+    lock = CodeLock(frozen, str(tmp_path), check_token=led.is_approved)
+    assert lock.check() == "ok"
+    monkeypatch.setattr(lock, "current", lambda: "changed")
+    assert lock.check() == "refused" and lock.check() == "refused"           # step keeps its frozen code
+    assert len(read_jsonl(str(tmp_path / "code_refusals.jsonl"))) == 1      # logged once
+    append_jsonl(str(tmp_path / "approvals.jsonl"), {"hash": "changed", "by": "user"})  # agent-written row
+    assert lock.check() == "refused"
+    assert not led.add_approval("changed", "agent-made-token")
+    assert led.add_approval("changed", ap.token_for("changed"))               # the leader, after the user's Approve
+    assert lock.check() == "approved"
     (tmp_path / "posted.jsonl").write_text(json.dumps({"run_id": "r1", "tool": "t", "investor": "i"}) + "\n")
     assert loss_report(str(tmp_path))[0] == "calls in flight: 1"
+
+
+def test_rule_10_change_plan_and_user_approve(tmp_path, monkeypatch):
+    start = codelock.file_hashes()
+    append_jsonl(str(tmp_path / "posted.jsonl"), {"run_id": "r9", "tool": "web.search", "input": Q,
+                                                 "investor": "i1", "step": "s3"})
+    now = dict(start, **{"steps/step3_sort.py": "x"})
+    monkeypatch.setattr(codelock, "file_hashes", lambda root=None: now)
+    plan = codelock.change_plan(start, [str(tmp_path)], {"s3": str(tmp_path), "b3": str(tmp_path)})
+    assert plan["stops_whole_run"] == [] and plan["steps"] == ["b3", "s3"]
+    assert plan["lost"]["calls"][0]["runId"] == "r9"
+    assert '"runId": "r9"' in codelock.change_message(plan)                   # exact loss shown first
+    now["ledger.py"] = "y"
+    assert codelock.change_plan(start, [str(tmp_path)], {})["stops_whole_run"] == ["ledger.py"]
+    ap = Approvals()
+    led = Ledger(["s2"], "s2", 1, time.time() + 60, ap.secret)
+    asked = []
+    out = run._code_change("h2", "h1", start, [str(tmp_path)], {}, {}, lambda q: asked.append(q) or "ok",
+                           ap, led, str(tmp_path / "ev.jsonl"), str(tmp_path), None, {}, "", None, 1)
+    assert out == "h1" and not asked                                          # stops whole run: never asked
+    now["ledger.py"] = start["ledger.py"]
+    out = run._code_change("h2", "h1", start, [str(tmp_path)], {}, {}, lambda q: asked.append(q) or "no",
+                           ap, led, str(tmp_path / "ev.jsonl"), str(tmp_path), None, {}, "", None, 1)
+    assert out == "h1" and len(asked) == 1 and not led.is_approved("h2")
+    out = run._code_change("h2", "h1", start, [str(tmp_path)], {}, {}, lambda q: "Approve",
+                           ap, led, str(tmp_path / "ev.jsonl"), str(tmp_path), None, {}, "", None, 1)
+    assert out == "h2" and led.is_approved("h2")
+    assert read_jsonl(str(tmp_path / "approvals.jsonl"))[0]["by"] == "user"
+    assert len(read_jsonl(str(tmp_path / "dropped_for_code_change.jsonl"))) == 1
 
 
 # ---- rule 12 ----
@@ -412,3 +444,33 @@ def test_build_no_real_calls_during_tests(env):
     e = env()
     assert e["scenario"].startswith("fake:")
     assert not os.environ.get("MONID_API_KEY")
+
+
+def test_rule_05_same_call_never_twice_under_race(tmp_path):
+    """Many threads, one input, a fast reply: exactly one post, every caller answered, seals whole."""
+    c, led, sd = caller_for(tmp_path, **{"web.search": {"delay": 0.0}})
+    res, ts = [], []
+    for _ in range(40):
+        ts.append(threading.Thread(target=lambda: res.append(c.call("i1", "web.search", Q, 0.01))))
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(posts(sd)) == 1 and len(res) == 40 and all(r is not None for r in res)
+    assert c.raw.verify_all() == []
+
+
+def test_rule_16_reader_never_sees_unsealed_reply(tmp_path):
+    rs = RawStore(str(tmp_path))
+    errs = []
+
+    def reader():
+        for i in range(300):
+            try:
+                rs.get(f"k{i % 50}")
+            except SealError as e:
+                errs.append(e)
+    t = threading.Thread(target=reader)
+    t.start()
+    for i in range(50):
+        rs.put(f"k{i}", b'{"x": %d}' % i)
+    t.join()
+    assert errs == [] and rs.verify_all() == []

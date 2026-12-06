@@ -3,6 +3,7 @@ Rule 5: the exact same call is answered from the saved reply, never charged twic
 import hashlib
 import json
 import os
+import threading
 
 from .io import append_jsonl, read_jsonl
 
@@ -22,6 +23,7 @@ class RawStore:
         self.dir = os.path.join(root, "raw")
         os.makedirs(self.dir, exist_ok=True)
         self.manifest = os.path.join(root, "raw_manifest.jsonl")
+        self._lock = threading.Lock()
 
     def _path(self, key):
         return os.path.join(self.dir, key + ".json")
@@ -30,12 +32,23 @@ class RawStore:
         p = self._path(key)
         if os.path.exists(p):
             raise SealError(f"append-only: {key} already sealed")
-        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
+        # written privately, sealed, and only then made visible under its name, so a
+        # reader never sees a reply without its seal (parallel steps read while others write)
+        tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
         with os.fdopen(fd, "wb") as f:
             f.write(raw_bytes)
-        append_jsonl(self.manifest, {"key": key, "size": len(raw_bytes),
-                                     "sha256": hashlib.sha256(raw_bytes).hexdigest(),
-                                     "meta": meta or {}})
+            f.flush()
+            os.fsync(f.fileno())
+        with self._lock:
+            if os.path.exists(p):
+                os.remove(tmp)
+                raise SealError(f"append-only: {key} already sealed")
+            append_jsonl(self.manifest, {"key": key, "size": len(raw_bytes),
+                                         "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                                         "meta": meta or {}})
+            os.link(tmp, p)  # fails if the name exists: never overwrites
+            os.remove(tmp)
 
     def seal_of(self, key):
         for e in read_jsonl(self.manifest):
