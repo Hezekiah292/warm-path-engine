@@ -65,8 +65,27 @@ def _is_low_balance(code, body):
     return code == 402 or "insufficient balance" in text or "low balance" in text
 
 
+KEY_CLIENT = "hyviva"  # the warm-path Monid key is Hyviva's only
+
+
+class WrongClient(Exception):
+    pass
+
+
+def client_of(run_dir):
+    """<root>/clients/<client>/runs/<run> -> client (Part B runs one level deeper)."""
+    parts = os.path.abspath(run_dir).split(os.sep)
+    return parts[parts.index("clients") + 1] if "clients" in parts[:-1] else None
+
+
+def check_key_client(client):
+    if (client or "").strip().lower() != KEY_CLIENT:
+        raise WrongClient(f"the live Monid key is for Hyviva warm paths only; client {client!r} refused")
+
+
 class HttpTransport:
-    def __init__(self, api_key=None):
+    def __init__(self, client, api_key=None):
+        check_key_client(client)
         self.api_key = api_key or os.environ.get("MONID_API_KEY", "")
 
     def _req(self, method, url, payload=None):
@@ -85,6 +104,9 @@ class HttpTransport:
 
     def get(self, run_id):
         return self._req("GET", f"{BASE}/runs/{run_id}")
+
+    def discover(self, query):
+        return self._req("POST", f"{BASE}/discover", {"query": query})
 
     def inspect(self, provider, endpoint):
         return self._req("POST", f"{BASE}/inspect", {"provider": provider, "endpoint": endpoint})
@@ -135,6 +157,12 @@ class MonidClient:
             raise RuntimeError(f"get {code}: {text[:200]}")
         return json.loads(text), raw
 
+    def discover(self, query):
+        """Free: endpoints that match a plain-language need."""
+        _check_caller()
+        code, raw, text = self._send(self.t.discover, query)
+        return code, raw
+
     def inspect(self, tool):
         """Free: the endpoint's input schema and price. Never charged."""
         _check_caller()
@@ -153,9 +181,9 @@ class MonidClient:
             time.sleep(poll)
 
 
-def make_transport(spec):
+def make_transport(spec, run_dir=None):
     if spec == "http":
-        return HttpTransport()
+        return HttpTransport(client_of(run_dir) if run_dir else None)
     if spec.startswith("fake:"):
         from tests.fake_monid import FakeTransport
         return FakeTransport.from_file(spec[5:])

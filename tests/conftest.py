@@ -28,8 +28,11 @@ def tools():
 
 def scenario(state_dir, **over):
     t = {
-        "li.profile": {"cost": 0.01, "output": {"name": "Ivy Investor", "recommendations": [
-            {"name": "Rec Person", "linkedinUrl": "https://linkedin.com/in/rec", "text": "I recommend Ivy"}]}},
+        "li.profile": {"cost": 0.01, "output": [
+            {"name": "Ivy Investor", "linkedinUrl": "https://www.linkedin.com/in/ivy", "recommendations": [
+                {"name": "Rec Person", "linkedinUrl": "https://linkedin.com/in/rec", "text": "I recommend Ivy"}]},
+            {"name": "Bob Backer", "linkedinUrl": "https://www.linkedin.com/in/bob", "recommendations": [
+                {"name": "Rec Person", "linkedinUrl": "https://linkedin.com/in/rec", "text": "I recommend Bob"}]}]},
         "li.comments": {"cost": 0.01, "output": [
             {"author": {"name": "Two Way", "url": "https://www.linkedin.com/in/twoway"}, "text": "great post"}]},
         "li.postcomments": {"cost": 0.01, "output": [

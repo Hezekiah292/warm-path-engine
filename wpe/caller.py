@@ -183,7 +183,7 @@ def drain_open(run_dir, transport_spec, max_wait=600):
     Posted run IDs are polled (never re-posted)."""
     from .ledger import Ledger
     led = Ledger(["s2", "s3", "b2", "b3"], ["s3", "b3"], 0, time.time() + max_wait)
-    client = monid.MonidClient(monid.make_transport(transport_spec))
+    client = monid.MonidClient(monid.make_transport(transport_spec, run_dir))
     saved = 0
     for step in ("s2", "s3", "b2", "b3"):
         c = Caller(run_dir, client, led, step)

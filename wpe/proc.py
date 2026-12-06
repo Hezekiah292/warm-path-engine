@@ -29,7 +29,7 @@ class StepContext:
             raise RuntimeError("only the final step (s5) may have an agent")
         self.agent = agent
         self.lock = CodeLock(frozen_hash, intake.get("_leader_dir", run_dir), check_token=ledger.is_approved)
-        self.caller = Caller(run_dir, monid.MonidClient(monid.make_transport(transport_spec)), ledger, step) \
+        self.caller = Caller(run_dir, monid.MonidClient(monid.make_transport(transport_spec, run_dir)), ledger, step) \
             if step in CALLING else None
         self._inv = None
         from .toolstats import measure

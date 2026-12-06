@@ -116,3 +116,45 @@ def person_companies(record):
                 if m:
                     out.add(m.group(1).strip())
     return out
+
+
+ID_KEYS = ("linkedinUrl", "linkedin_url", "profileUrl", "profile_url", "url", "linkedin")
+SLUG_KEYS = ("publicIdentifier", "public_identifier", "username", "vanityName")
+
+
+def _profile_items(output):
+    if isinstance(output, list):
+        for x in output:
+            yield from _profile_items(x)
+    elif isinstance(output, dict):
+        if any(k in output for k in ID_KEYS + SLUG_KEYS):
+            yield output
+        for k in ("results", "items", "data", "profile", "person"):
+            if isinstance(output.get(k), (dict, list)):
+                yield from _profile_items(output[k])
+
+
+def item_link(d):
+    for k in ID_KEYS:
+        li = linkedin_profile(d.get(k))
+        if li:
+            return li
+    for k in SLUG_KEYS:
+        v = d.get(k)
+        if isinstance(v, str) and v.strip():
+            return linkedin_profile("linkedin.com/in/" + v.strip())
+    return None
+
+
+def own_profile(output, my_link):
+    """Identity by the person's own link: keep only profile items whose link is theirs.
+    Returns (kept_output_or_None, links_seen). A company link is never an identity."""
+    my = linkedin_profile(my_link or "")
+    items = list(_profile_items(output))
+    seen = sorted({l for l in (item_link(i) for i in items) if l})
+    if not my:
+        return None, seen
+    keep = [i for i in items if item_link(i) == my]
+    if not keep:
+        return None, seen
+    return (keep[0] if len(keep) == 1 else keep), seen

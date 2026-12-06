@@ -64,9 +64,16 @@ Check  : TRUE   test_change_1_context_unknown_ranked_by_final_step_not_dropped
 Check  : TRUE   test_change_2_positions_mark_invested_and_drive_reviews
 Check  : TRUE   test_change_3_tools_file_entered_at_intake
 Check  : TRUE   test_change_5_endorsements_and_activity_first_two_way_separate_last_50_posts
+Check  : TRUE   test_company_link_is_never_an_identity
 Check  : TRUE   test_delivery_three_files_one_sheet_each_plus_raw_and_merge
 Check  : TRUE   test_final_agents_20_at_once_free_agent_takes_next_none_before_step5
 Check  : TRUE   test_full_run_offline
+Check  : TRUE   test_live_key_for_hyviva_and_client_from_run_dir
+Check  : TRUE   test_live_key_refused_for_other_clients[None]
+Check  : TRUE   test_live_key_refused_for_other_clients[]
+Check  : TRUE   test_live_key_refused_for_other_clients[acme]
+Check  : TRUE   test_live_key_refused_for_other_clients[hyviva-other]
+Check  : TRUE   test_live_key_refused_for_other_clients[meridius]
 Check  : TRUE   test_meridius_165_offline_replay
 Check  : TRUE   test_no_agent_only_final_step_gets_an_agent
 Check  : TRUE   test_no_agent_runtime_only_step5_process_calls_the_agent
@@ -88,3 +95,5 @@ Check  : TRUE   test_parts_are_independent
 Check  : TRUE   test_parts_no_real_calls
 Check  : TRUE   test_parts_run_offline_all_investors_no_errors[AB]
 Check  : TRUE   test_parts_run_offline_all_investors_no_errors[B]
+Check  : TRUE   test_right_person_kept_by_link_or_slug
+Check  : TRUE   test_wrong_person_same_name_dropped

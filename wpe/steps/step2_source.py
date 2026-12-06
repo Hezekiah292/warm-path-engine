@@ -10,7 +10,7 @@ import os
 import threading
 import time
 
-from ..extract import linkedin_profile, norm_name, people, positions
+from ..extract import linkedin_profile, norm_name, own_profile, people, positions
 from ..io import append_jsonl
 from ..toolstats import order_tools
 from .step1_intake import ACTIVITY_POSTS, POSITION_CATS, SOURCE_ORDER, tools_for
@@ -148,7 +148,17 @@ def run(ctx):
         if reply is not None:
             output = reply.get("output")
             if cat in POSITION_CATS:
+                # identity is the investor's own linkedin.com/in/ link, never a name or company link
+                output, seen = own_profile(output, st.inv.get("linkedin"))
+                if output is None:
+                    append_jsonl(os.path.join(ctx.run_dir, "flags.jsonl"), {
+                        "investor": st.inv["id"], "flag": "identity mismatch: reply dropped" if linkedin_profile(
+                            st.inv.get("linkedin")) else "no personal linkedin.com/in/ link: profile reply not used",
+                        "ours": st.inv.get("linkedin"), "reply_links": seen, "tool": tool})
+                    reply = None
+            if reply is not None and cat in POSITION_CATS:
                 take_positions(st, output)
+        if reply is not None:
             if cat == "linkedin_posts":
                 output = last_posts(output)
             for name, li, src in people(output):
