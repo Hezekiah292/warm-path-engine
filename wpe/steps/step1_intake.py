@@ -38,6 +38,7 @@ ACTIVITY_POSTS = 50
 POSITION_CATS = {"linkedin_recommendations", "linkedin_profile"}
 RESOLVE = "linkedin_resolve"
 DEEPER = "deeper"  # Part B only: go deeper on a relationship already found
+SOCIAL_DEEPER = "social_deeper"  # step 4d: deeper on social-media two-way warm paths only
 MIN_MENTION_QUERIES = 3
 
 
@@ -134,7 +135,7 @@ def _parse_time(v):
 def _check_tools(a, ask):
     tools = a["tools"]
     for cat, spec in list(tools.items()):
-        if cat not in SOURCE_ORDER and cat not in (RESOLVE, DEEPER):
+        if cat not in SOURCE_ORDER and cat not in (RESOLVE, DEEPER, SOCIAL_DEEPER):
             raise Missing(f"unknown tool category {cat!r}")
         for t in spec if isinstance(spec, list) else [spec]:
             if "tool" not in t or "input" not in t:

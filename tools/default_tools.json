@@ -238,5 +238,31 @@
     "url": "{url}"
    }
   }
- }
+ },
+ "social_deeper": [
+  {
+   "provider": "anyapi",
+   "endpoint": "/linkedin.profile_comments",
+   "price": 0.0029,
+   "what": "step 4d, two-way people only: their comments on other people's posts (how often on the investor's)",
+   "input": {
+    "body": {
+     "url": "{person_linkedin}",
+     "route": "alpaca"
+    }
+   }
+  },
+  {
+   "provider": "anyapi",
+   "endpoint": "/linkedin.profile_reactions",
+   "price": 0.0029,
+   "what": "step 4d, two-way people only: their reactions (how often to the investor's posts)",
+   "input": {
+    "body": {
+     "url": "{person_linkedin}",
+     "route": "alpaca"
+    }
+   }
+  }
+ ]
 }

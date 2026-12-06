@@ -15,12 +15,12 @@ from .ledger import LedgerManager
 from .proc import step_main
 from .steps import step1_intake, step6_deliver
 
-CALLING = ["s2", "s3", "b2", "b3"]
-LAST_CALLING = ["s3", "b3"]  # each part's LinkedIn resolution
-PART_STEPS = {"A": ["s2", "s3", "s4"], "B": ["b2", "b3", "b4"]}
-PROCESS_STEPS = ["s2", "s3", "s4", "b2", "b3", "b4", "s5"]
+CALLING = ["s2", "s3", "sd", "b2", "b3"]
+LAST_CALLING = ["s3", "sd", "b3"]  # resolution, and Part A's social deeper (last before Opus)
+PART_STEPS = {"A": ["s2", "s3", "s4", "sd"], "B": ["b2", "b3", "b4"]}
+PROCESS_STEPS = ["s2", "s3", "s4", "sd", "b2", "b3", "b4", "s5"]
 FINAL_AGENT_STEP = "s5"  # the only step with an agent; steps 1-4 of both parts are code only
-DERIVED = ["s3_sorted.jsonl", "s4_ranked.jsonl", "s5_final.jsonl", "s5_agent_raw.jsonl"]
+DERIVED = ["s3_sorted.jsonl", "s4_ranked.jsonl", "sd_ranked.jsonl", "s5_final.jsonl", "s5_agent_raw.jsonl"]
 
 
 def part_dirs(run_dir, labels):
@@ -57,6 +57,7 @@ def start(run_dir, investors_path, answers, ask, transport_spec="http", agent=No
     ans = step1_intake.intake(answers, ask)
     ans["parts"] = part_dirs(run_dir, labels)
     ans["_leader_dir"] = run_dir
+    ans["_a_upstream"] = "sd"  # Part A feeds the final step through step 4d
     for label, d in ans["parts"]:
         os.makedirs(d, exist_ok=True)
         if label == "A":
@@ -203,7 +204,7 @@ def after_bell(run_dir, ask, new_bell, transport_spec="http", agent=None, worker
 
 
 def _reset_for_resume(run_dir):
-    for n in ["s2.done", "s3.done", "s4.done", "s5.done", "unfinished_at_bell.jsonl"]:
+    for n in ["s2.done", "s3.done", "s4.done", "sd.done", "s5.done", "unfinished_at_bell.jsonl"]:
         p = os.path.join(run_dir, n)
         if os.path.exists(p):
             os.remove(p)

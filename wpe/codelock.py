@@ -59,7 +59,7 @@ def file_hashes(root=PKG):
 # Monid client, shared code) would stop the whole run, so it stays frozen until next run
 STEP_FILES = {"steps/step2_source.py": ["s2"], "steps/stepb2_raw.py": ["b2"],
               "steps/step3_sort.py": ["s3", "b3"], "steps/step4_rank.py": ["s4", "b4"],
-              "steps/step5_filter.py": ["s5"]}
+              "steps/step4d_social.py": ["sd"], "steps/step5_filter.py": ["s5"]}
 
 
 def change_plan(start_hashes, part_dirs, step_dirs):

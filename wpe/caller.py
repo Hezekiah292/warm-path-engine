@@ -182,10 +182,10 @@ def drain_open(run_dir, transport_spec, max_wait=600):
     """Rule 8: before a restart, every call still in flight is finished and saved.
     Posted run IDs are polled (never re-posted)."""
     from .ledger import Ledger
-    led = Ledger(["s2", "s3", "b2", "b3"], ["s3", "b3"], 0, time.time() + max_wait)
+    led = Ledger(["s2", "s3", "sd", "b2", "b3"], ["s3", "sd", "b3"], 0, time.time() + max_wait)
     client = monid.MonidClient(monid.make_transport(transport_spec, run_dir))
     saved = 0
-    for step in ("s2", "s3", "b2", "b3"):
+    for step in ("s2", "s3", "sd", "b2", "b3"):
         c = Caller(run_dir, client, led, step)
         for p, reply in c.resume_open():
             saved += reply is not None

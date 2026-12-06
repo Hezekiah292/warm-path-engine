@@ -168,7 +168,10 @@ def run(ctx, agent=None):
             invs[(label, inv["id"])] = inv
             expected.setdefault(_inv_key(inv), set()).add(label)
     targets = sorted({i.get("name") for i in invs.values()})
-    tails = {label: Tail(os.path.join(d, "s4_ranked.jsonl")) for label, d in parts}
+    # Part A's last step before this one is the social deeper step (4d) when the run has it
+    src = {label: (("sd_ranked.jsonl", "sd.done") if label == "A" and ctx.intake.get("_a_upstream") == "sd"
+                   else ("s4_ranked.jsonl", "s4.done")) for label, _ in parts}
+    tails = {label: Tail(os.path.join(d, src[label][0])) for label, d in parts}
     people = {label: {} for label, _ in parts}
     ready, done_parts, handled = {}, set(), set()
     limit = ctx.intake["warm_paths_per_target"]
@@ -262,7 +265,7 @@ def run(ctx, agent=None):
         for label, d in parts:
             if label in done_parts:
                 continue
-            upstream_done = os.path.exists(os.path.join(d, "s4.done"))  # written after its last row
+            upstream_done = os.path.exists(os.path.join(d, src[label][1]))  # written after its last row
             items = tails[label].poll()
             moved |= bool(items)
             for item in items:
