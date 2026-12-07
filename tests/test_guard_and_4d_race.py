@@ -202,3 +202,21 @@ def test_resume_failed_run_resets_spend_keeps_replies(env):
 
 def _j_load(p):
     return json.load(open(p))
+
+
+def test_linkedin_resolve_uses_apify_name_search_not_search_profiles():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    d = json.load(open(os.path.join(root, "tools", "default_tools.json")))
+    res = d["linkedin_resolve"]
+    assert all(s["endpoint"] == "/harvestapi/linkedin-profile-search-by-name" and s["provider"] == "apify"
+               for s in res)
+    first = res[0]["input"]["body"]
+    assert first["currentCompanies"] == ["{person_company}"] and first["maxItems"] == 1 and first["strictSearch"]
+    assert all(s["endpoint"] != "/linkedin.search_profiles" for v in d.values() if isinstance(v, (list, dict))
+               for s in (v if isinstance(v, list) else [v]))
+    from wpe.steps.step2_source import fill_input
+    inv = {"name": "Ivy Investor", "firm": "Acme"}
+    with_co = fill_input(res[0], dict(inv, person_first="Pat", person_last="Lee", person_company="Beta Bio"))
+    assert with_co["body"]["currentCompanies"] == ["Beta Bio"] and with_co["body"]["firstName"] == "Pat"
+    assert fill_input(res[0], dict(inv, person_first="Pat", person_last="Lee")) is None  # no company: next resolver
+    assert fill_input(res[1], dict(inv, person_first="Pat", person_last="Lee"))["body"]["lastName"] == "Lee"

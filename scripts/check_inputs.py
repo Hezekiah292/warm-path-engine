@@ -15,7 +15,7 @@ CTX = dict(name="Ivy Investor", firm="Acme", linkedin="https://www.linkedin.com/
            comment_url="https://www.linkedin.com/feed/update/urn:li:activity:1?dashCommentUrn=urn%3Ali%3Afsd_comment%3A%281%2Curn%3Ali%3Aactivity%3A1%29",
            page_url="https://example.com/a", person="Pat Person", person_first="Pat", person_last="Person",
            person_linkedin="https://www.linkedin.com/in/pat", x="ivy", instagram="ivy", youtube="ivy",
-           item="Acme", company="Acme", url="https://example.com/a", x_handle="ivy")
+           item="Acme", company="Acme", url="https://example.com/a", x_handle="ivy", person_company="Beta Bio")
 
 
 def schemas():

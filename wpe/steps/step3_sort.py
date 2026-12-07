@@ -172,9 +172,14 @@ def run(ctx):
             li = None
             for spec in resolvers:
                 nm = p["name"].split()
+                fields = {"person_" + k: v for k, v in (p["evidence"][0].get("record") or {}).items()
+                          if isinstance(v, str)}
+                comps = sorted({c for e in p["evidence"] for c in person_companies(e.get("record")) if c})
+                if comps:  # the candidate's own company (the firm-and-name search needs it; else skipped)
+                    fields["person_company"] = comps[0]
+                fields.pop("person_company", None) if not fields.get("person_company") else None
                 inp = fill_input(spec, dict(inv, person=p["name"], person_first=nm[0] if nm else "",
-                                            person_last=nm[-1] if len(nm) > 1 else "", **{"person_" + k: v for k, v in
-                                 (p["evidence"][0].get("record") or {}).items() if isinstance(v, str)}))
+                                            person_last=nm[-1] if len(nm) > 1 else "", **fields))
                 if inp is None:
                     continue
                 reply = ctx.caller.call(inv_id, spec["tool"], inp, spec["price"])
