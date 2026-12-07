@@ -101,7 +101,7 @@ Check  : TRUE   test_order_endorsements_activity_posts_then_industry_last
 Check  : TRUE   test_part_with_nobody_does_not_kill_an_agent
 Check  : TRUE   test_partb_finds_candidates_only_in_the_raw_file[AB]
 Check  : TRUE   test_partb_finds_candidates_only_in_the_raw_file[B]
-Check  : FALSE  test_parts_are_independent
+Check  : TRUE   test_parts_are_independent
 Check  : TRUE   test_parts_no_real_calls
 Check  : TRUE   test_parts_run_offline_all_investors_no_errors[AB]
 Check  : TRUE   test_parts_run_offline_all_investors_no_errors[B]
@@ -110,6 +110,7 @@ Check  : TRUE   test_raw_first_answers_from_the_saved_file
 Check  : TRUE   test_right_person_kept_by_link_or_slug
 Check  : TRUE   test_search_results_and_page_text_any_shape
 Check  : TRUE   test_sections_are_labelled_in_the_final_sheet
+Check  : TRUE   test_step3_last_line_per_person_is_fullest
 Check  : TRUE   test_two_way_across_different_posts_and_one_way_does_not_qualify
 Check  : TRUE   test_warm_no_screen_never_dropped_by_final_step
 Check  : TRUE   test_wrong_person_same_name_dropped
