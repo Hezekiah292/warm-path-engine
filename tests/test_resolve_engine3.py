@@ -100,3 +100,30 @@ def test_file_agent_round_trip(tmp_path):
     open(got[0].replace(".prompt.txt", ".reply.txt"), "w").write('{"decisions": []}')
     t.join(5)
     assert out["r"] == '{"decisions": []}'
+
+
+def test_unresolved_warm_path_is_dropped(tmp_path, monkeypatch):
+    from wpe.steps import step5r_resolve as s
+    rows = [{"type": "row", "part": "A", "sheet": "warm_paths", "investor": "i1", "person": "Zed Q", "linkedin": None},
+            {"type": "row", "part": "A", "sheet": "warm_paths", "investor": "i1", "person": "Ann Lee",
+             "linkedin": "https://www.linkedin.com/in/annlee"}]
+
+    class L:
+        def open_investor(self, *a): pass
+        def finish_investor(self, *a): pass
+
+    class Ctx:
+        run_dir = str(tmp_path)
+        intake = dict(intake(), cost_cap=0.25)
+        caller = FakeCaller({})
+        tool_stats = {}
+        workers = 2
+        ledger = L()
+        def upstream(self, name): return iter(rows)
+        def all_investors(self): return [{"id": "i1"}]
+
+    s.run(Ctx())
+    out = [json.loads(l) for l in open(tmp_path / "s5r_final.jsonl")]
+    by = {r["person"]: r for r in out}
+    assert by["Zed Q"]["sheet"] == "dropped" and by["Zed Q"]["filter_reason"] == "LinkedIn not found"
+    assert by["Ann Lee"]["sheet"] == "warm_paths"

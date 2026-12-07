@@ -2,7 +2,7 @@
 
 Reads every row of s5_final.jsonl. A kept row (warm paths, extras, investment only) with no LinkedIn
 is resolved the engine3 way (wpe/resolve.py); every row is written on to s5r_final.jsonl, with the
-link found or flagged 'LinkedIn not found'. Dropped rows pass through unchanged. Code only."""
+link found; a kept row whose LinkedIn is not found is moved to the dropped sheet. Dropped rows pass through unchanged. Code only."""
 import os
 from concurrent.futures import ThreadPoolExecutor
 
@@ -32,8 +32,9 @@ def run(ctx):
             li, tool = res.resolve(r["investor"], inv, r["person"], r.get("person_company"), r.get("person_domain"))
             if li:
                 r = dict(r, linkedin=li, linkedin_found_by=tool)
-            else:
-                r = dict(r, flags=list(r.get("flags") or []) + ["LinkedIn not found"])
+            else:  # no LinkedIn found: dropped (user, 7 Dec), kept on the dropped sheet with the reason
+                r = dict(r, sheet="dropped", dropped_from=r.get("sheet"), filter_reason="LinkedIn not found",
+                         flags=list(r.get("flags") or []) + ["LinkedIn not found"])
         append_jsonl(out, r)
 
     for r in rows:
