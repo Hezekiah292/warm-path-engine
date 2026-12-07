@@ -246,3 +246,13 @@ def post_urls(output):
             eng = d.get("engagement") if isinstance(d.get("engagement"), dict) else {}
             out.append((u, eng.get("comments", d.get("comments_count", d.get("commentsCount")))))
     return out
+
+
+def post_tags(output):
+    """People the post's author tagged (LinkedIn PROFILE_MENTION annotations, Instagram coauthors /
+    tagged users, X @mentions). Yields (name, linkedin_or_None, record)."""
+    for d in _walk_dicts(output):
+        if d.get("type") == "PROFILE_MENTION":
+            n = " ".join(x for x in (d.get("profileFirstName"), d.get("profileLastName")) if x)
+            if n:
+                yield n, linkedin_profile(d.get("profileUrl") or d.get("hyperlink") or ""), {"tag": d}

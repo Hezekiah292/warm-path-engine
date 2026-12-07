@@ -92,6 +92,42 @@ def plan_calls(inv, a, stats=None, lead_companies=None):
 CHAIN_FIELDS = ("{post_url}", "{comment_url}", "{page_url}")
 
 
+SOCIAL_HOSTS = ("x.com", "twitter.com", "instagram.com", "facebook.com", "tiktok.com", "youtube.com",
+                "threads.net", "bsky.app", "linkedin.com/posts/", "linkedin.com/feed/")
+
+
+def social_direction(url, inv):
+    """A web hit on a social site: "web_social_by_investor" when it is the investor's own content
+    (their handle / LinkedIn slug in the link), else "web_social_by_person". None if not social."""
+    u = (url or "").lower()
+    if not any(h in u for h in SOCIAL_HOSTS):
+        return None
+    mine = linkedin_profile(inv.get("linkedin") or "")
+    handles = [h.lower() for h in (inv.get("instagram"), inv.get("x_handle")) if h]
+    if mine:
+        handles.append(mine.rsplit("/", 1)[-1])
+    return "web_social_by_investor" if any(("/" + h) in u for h in handles) else "web_social_by_person"
+
+
+def _mentions(text):
+    """@handles named in a social snippet, as (handle, context)."""
+    import re as _re
+    return [(m.group(1), text[max(0, m.start() - 120): m.end() + 120])
+            for m in _re.finditer(r"@([A-Za-z0-9_.]{3,30})", text or "")]
+
+
+def social_category(cat, tool):
+    """Social pulls get a direction: the investor tagged / mentioned them, or they tagged / featured
+    the investor. Other categories are unchanged."""
+    if cat == "socials":
+        return "instagram_tagged_by_person" if "tagged" in (tool or "") else "instagram_tags_by_investor"
+    if cat == "x":
+        return "x_mentions_by_investor"
+    if cat == "youtube":
+        return "youtube_with_investor"
+    return cat
+
+
 def search_results(output):
     """(url, title, snippet) for every search hit, whatever the reply's shape."""
     from ..extract import _walk_dicts
@@ -261,6 +297,9 @@ def run(ctx):
         output = reply.get("output") if reply else None
         if cat == "linkedin_posts":
             if reply is not None:
+                from ..extract import post_tags
+                for name, li, rec in post_tags(last_posts(output)):  # the investor tagged them in a post
+                    emit(st, name, li, "linkedin_post_tags", tool, raw_key, rec)
                 for url, n in post_urls(last_posts(output)):
                     if n != 0:  # unknown count is still pulled
                         queue(st, "linkedin_post_comments", {"post_url": url}, {"post_url": url})
@@ -272,6 +311,13 @@ def run(ctx):
                 mine = linkedin_profile(st.inv.get("linkedin") or "")
                 new = 0
                 for url, title, snip in search_results(output):
+                    soc = social_direction(url, st.inv)
+                    if soc:  # a social interaction / tag found via the web: social, not "other"
+                        text = f"{title} {snip}"
+                        if me and me in norm_name(text):
+                            for name, ctxt in cue_names(text) + _mentions(text):
+                                new += emit(st, name, None, soc, tool, raw_key, {"url": url, "text": ctxt})
+                        continue
                     li = linkedin_profile(url)
                     if li and li != mine:  # a LinkedIn profile among the results
                         n = _li_title_name(title)
@@ -366,7 +412,7 @@ def run(ctx):
                 if cat in POSITION_CATS and li and li == linkedin_profile(st.inv.get("linkedin")):
                     continue
                 append_jsonl(out, {"type": "candidate", "t": time.time(), "investor": st.inv["id"], "name": name,
-                                   "linkedin": li, "category": ctype.split("#")[0], "tool": tool,
+                                   "linkedin": li, "category": social_category(cat, tool), "tool": tool,
                                    "raw_key": raw_key, "record": src})
         if ch is not None and cat == "linkedin_posts":
             return  # these only lead to the replies; a dry run is counted on the replies

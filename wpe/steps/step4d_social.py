@@ -18,7 +18,7 @@ from ..extract import comment_reply_url, comments_of, linkedin_profile, norm_nam
 from ..io import append_jsonl
 from .step1_intake import tools_for
 from .step2_source import fill_input
-from .step3_sort import SOCIAL
+from .step3_sort import ALL_SOCIAL
 
 STEP = "sd"
 DEEPER = "social_deeper"
@@ -27,7 +27,7 @@ REPLIES = "linkedin_replies"
 
 def needs_deeper(p):
     cats = {e.get("category") for e in p.get("evidence", []) if isinstance(e, dict)}
-    return p.get("tier") == 1 and bool(cats & SOCIAL)
+    return p.get("tier") == 1 and bool(cats & ALL_SOCIAL)  # every social, every platform
 
 
 def _strings(x):

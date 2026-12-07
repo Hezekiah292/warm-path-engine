@@ -32,7 +32,14 @@ LABELS = {"linkedin_recommendations": "recommendation (received / given)",
           "linkedin_posts": "own posts (last 50)", "linkedin_post_comments": "own posts (last 50): comments",
           "linkedin_replies": "own posts (last 50): replies", "linkedin_two_way": "own posts (last 50): two-way thread",
           "linkedin_mentions": "mentions", "linkedin_profile": "profile", "web": "web", "x": "X",
-          "socials": "socials", "youtube": "YouTube", "industry": "industry site", "saved-raw": "raw data"}
+          "socials": "socials", "youtube": "YouTube",
+          "linkedin_post_tags": "social: investor tagged them (LinkedIn post)",
+          "instagram_tags_by_investor": "social: investor tagged them (Instagram)",
+          "instagram_tagged_by_person": "social: they tagged the investor (Instagram)",
+          "x_mentions_by_investor": "social: investor mentioned them (X)",
+          "youtube_with_investor": "social: YouTube with the investor",
+          "web_social_by_investor": "social (found via web): investor's post", "web_social_by_person": "social (found via web): their post",
+          "social_deeper": "social deeper (step 4d)", "industry": "industry site", "saved-raw": "raw data"}
 ACTIVITY_POSTS = 50
 # Profile pulls whose reply carries the investor's positions (rule: reviews + invested).
 POSITION_CATS = {"linkedin_recommendations", "linkedin_profile"}

@@ -36,7 +36,13 @@ RX = {
 }
 
 
+# One-way rule (does not qualify) stays on LinkedIn's interactions, as before.
 SOCIAL = INV_TO_PERSON | PERSON_TO_INV | {"linkedin_two_way"}
+# Every social interaction, on every social the engine pulls (step 4d takes all of them).
+SOCIAL_INV_TO_PERSON = {"linkedin_post_tags", "instagram_tags_by_investor", "x_mentions_by_investor",
+                        "web_social_by_investor"}
+SOCIAL_PERSON_TO_INV = {"instagram_tagged_by_person", "youtube_with_investor", "web_social_by_person"}
+ALL_SOCIAL = SOCIAL | SOCIAL_INV_TO_PERSON | SOCIAL_PERSON_TO_INV
 ONE_WAY = "social media one-way: does not qualify"
 
 
@@ -54,7 +60,8 @@ def classify(person, investor, held=None):
     text = " ".join(str(e.get("record", "")) for e in person["evidence"])
     flags = []
     # the investor replied under this person's comment on their own post = two-way
-    two_way = bool(cats & INV_TO_PERSON) and bool(cats & PERSON_TO_INV) or "linkedin_two_way" in cats
+    two_way = (bool(cats & (INV_TO_PERSON | SOCIAL_INV_TO_PERSON)) and bool(cats & (PERSON_TO_INV | SOCIAL_PERSON_TO_INV))
+               or "linkedin_two_way" in cats)
     if two_way and RX["work"].search(text):
         two_way = False
     elif two_way:
