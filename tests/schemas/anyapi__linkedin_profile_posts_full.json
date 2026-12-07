@@ -1,0 +1,91 @@
+{
+ "provider": "anyapi",
+ "endpoint": "/linkedin.profile_posts_full",
+ "input": {
+  "body": {
+   "additionalProperties": false,
+   "title": "LinkedIn Profile Posts (full) input",
+   "type": "object",
+   "properties": {
+    "cursor": {
+     "description": "Pagination cursor from a previous response's nextCursor. Pages can overlap: a page may repeat items an earlier page returned and is billed like any other, so de-duplicate by item id and stop when a page adds no new id.",
+     "type": "string"
+    },
+    "route": {
+     "description": "Upstream source to run on. Omit it to let AnyAPI pick a source and fail over between sources. Paid from your balance, the call costs the price AnyAPI charges, at most `max_cost_usd` (left out, the highest price below among routes with at least 95% uptime over 50 or more requests, or the listed price when none has); paid by x402 or MPP, it costs the listed price. The listed price without a route is \"octopus\"'s. alpaca ($0.004 per call, 99.1% uptime); hedgehog ($0.005 per call, 98.3% uptime); octopus ($0.00126 + $0.0021 per result, at most $0.212, 99.7% uptime). Output fields only some routes return: nextCursor (alpaca, hedgehog); type (octopus). A route can refuse an input it cannot apply with a 400 source_unknown (not charged): retry on another route, or omit that input.",
+     "type": "string",
+     "enum": [
+      "alpaca",
+      "hedgehog",
+      "octopus"
+     ]
+    },
+    "includeReposts": {
+     "default": true,
+     "description": "Whether to include reposts that share content without added commentary.",
+     "type": "boolean"
+    },
+    "contextCountry": {
+     "description": "Regional LinkedIn context used when retrieving posts.",
+     "type": "string",
+     "enum": [
+      "any",
+      "US",
+      "GB",
+      "DE",
+      "FR"
+     ]
+    },
+    "limit": {
+     "default": 10,
+     "description": "Most posts to return (1-100, default 10). Ignored on sources that page: each call returns one full page of 50 posts; follow nextCursor for more. Sources that cannot page return up to `limit` posts in one call with no nextCursor.",
+     "maximum": 100,
+     "type": "integer",
+     "minimum": 1
+    },
+    "postedLimit": {
+     "description": "Only return posts published within this relative time window.",
+     "type": "string",
+     "enum": [
+      "any",
+      "1h",
+      "24h",
+      "week",
+      "month",
+      "3months",
+      "6months",
+      "year"
+     ]
+    },
+    "postedLimitDate": {
+     "minLength": 1,
+     "description": "Only return posts published on or after this date or timestamp, using a JavaScript-compatible date-time string.",
+     "type": "string"
+    },
+    "includeQuotePosts": {
+     "default": true,
+     "description": "Whether to include quote posts that add commentary to shared content.",
+     "type": "boolean"
+    },
+    "max_cost_usd": {
+     "description": "The most this call may cost, in US dollars (for example 0.005). Left out: the named route's price for the request, or, without `route`, the highest price among the routes listed under `route` with at least 95% uptime over 50 or more requests (the listed price when none has). Monid holds this amount from your balance and releases what is not charged. Without `route`, AnyAPI picks the source and you pay the price it charges. A source priced above it is not used; when none is at or below it, the call is refused before it runs with no charge (400 max_cost_exceeded, naming the cheapest price). Paid by x402 or MPP, the call costs its quoted price and this only lowers what AnyAPI may charge for it.",
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "url": {
+     "format": "uri",
+     "description": "Full URL of the public LinkedIn profile whose posts should be returned.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "example": {
+    "limit": 10,
+    "url": "https://www.linkedin.com/in/williamhgates/"
+   }
+  },
+  "bodyType": "json"
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "provider": "apify",
+ "endpoint": "/dev_fusion/linkedin-profile-scraper",
+ "input": {
+  "body": {
+   "title": "Linkedin Profile Scraper",
+   "type": "object",
+   "schemaVersion": 1,
+   "description": "- \u2139\ufe0f Support Email : devfusion70@gmail.com\n\n- \u2139\ufe0f Linkedin Company Scraper : https://console.apify.com/actors/AjfNXEI9qTA2IdaAX\n\n- \u2139\ufe0f Free Apify Plan Users can enrich max 10 linkedin profiles per run.",
+   "properties": {
+    "profileUrls": {
+     "title": "\ud83d\udd0e Linkedin Profile URLs",
+     "type": "array",
+     "description": "Enter the Linkedin URLs of the people, you want to enrich data.",
+     "editor": "stringList",
+     "prefill": [
+      "https://www.linkedin.com/in/williamhgates",
+      "http://www.linkedin.com/in/jeannie-wyrick-b4760710a"
+     ]
+    }
+   },
+   "required": [
+    "profileUrls"
+   ]
+  },
+  "bodyType": "json"
+ }
+}

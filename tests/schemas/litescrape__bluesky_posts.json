@@ -1,0 +1,51 @@
+{
+ "provider": "litescrape",
+ "endpoint": "/bluesky/posts",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "actor": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 253,
+     "pattern": "^(?:[a-zA-Z0-9][a-zA-Z0-9.-]*\\.[a-zA-Z]{2,}|did:plc:[a-z2-7]{24})$",
+     "description": "Bluesky handle, such as bsky.app, or a did:plc identifier."
+    },
+    "limit": {
+     "description": "Maximum posts per page, from 1 to 100.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100
+    },
+    "cursor": {
+     "description": "next_page_token returned by the previous response.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1000
+    },
+    "filter": {
+     "description": "Choose original posts, posts and replies, or posts containing media.",
+     "type": "string",
+     "enum": [
+      "posts_no_replies",
+      "posts_with_media",
+      "posts_with_replies"
+     ]
+    },
+    "timeout": {
+     "default": 50,
+     "description": "Seconds Litescrape may spend before giving up (max 50, default 50). A timed-out call is not billed.",
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "actor"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

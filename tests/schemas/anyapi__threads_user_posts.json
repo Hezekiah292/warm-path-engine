@@ -1,0 +1,46 @@
+{
+ "provider": "anyapi",
+ "endpoint": "/threads.user_posts",
+ "input": {
+  "body": {
+   "additionalProperties": false,
+   "title": "Threads User Posts input",
+   "type": "object",
+   "properties": {
+    "cursor": {
+     "description": "Pagination cursor from a previous response's nextCursor. Pages can overlap: a page may repeat items an earlier page returned and is billed like any other, so de-duplicate by item id and stop when a page adds no new id.",
+     "type": "string"
+    },
+    "route": {
+     "description": "Upstream source to run on. Omit it to let AnyAPI pick a source and fail over between sources. Paid from your balance, the call costs the price AnyAPI charges, at most `max_cost_usd` (left out, the highest price below among routes with at least 95% uptime over 50 or more requests, or the listed price when none has); paid by x402 or MPP, it costs the listed price. The listed price without a route is \"giraffe\"'s. lemur ($0.0012 per call, 94% uptime); walrus ($0.0012 per call, 100% uptime); giraffe ($0.0012 per call, 98.6% uptime); fox ($0.0032 per call, 97.7% uptime). Output fields only some routes return: nextCursor (lemur, walrus). A route can refuse an input it cannot apply with a 400 source_unknown (not charged): retry on another route, or omit that input.",
+     "type": "string",
+     "enum": [
+      "lemur",
+      "walrus",
+      "giraffe",
+      "fox"
+     ]
+    },
+    "handle": {
+     "description": "The Threads username to list posts for, without the @ prefix.",
+     "type": "string"
+    },
+    "max_cost_usd": {
+     "description": "The most this call may cost, in US dollars (for example 0.005). Left out: the named route's price for the request, or, without `route`, the highest price among the routes listed under `route` with at least 95% uptime over 50 or more requests (the listed price when none has). Monid holds this amount from your balance and releases what is not charged. Without `route`, AnyAPI picks the source and you pay the price it charges. A source priced above it is not used; when none is at or below it, the call is refused before it runs with no charge (400 max_cost_exceeded, naming the cheapest price). Paid by x402 or MPP, the call costs its quoted price and this only lowers what AnyAPI may charge for it.",
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   },
+   "required": [
+    "handle"
+   ],
+   "example": {
+    "handle": "trendspider"
+   },
+   "x-aliases": {
+    "username": "handle"
+   }
+  },
+  "bodyType": "json"
+ }
+}

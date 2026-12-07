@@ -1,0 +1,41 @@
+{
+ "provider": "litescrape",
+ "endpoint": "/tiktok/profile-videos",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "cursor": {
+     "description": "Upstream pagination cursor from the preceding response; 0 starts a new feed.",
+     "type": "string",
+     "pattern": "^[0-9]{1,25}$"
+    },
+    "count": {
+     "description": "Requested page size, between 1 and 35.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 35
+    },
+    "handle": {
+     "description": "Public TikTok handle, with or without @; supply this or user_id.",
+     "type": "string",
+     "pattern": "^@?[A-Za-z0-9_.]{1,24}$"
+    },
+    "user_id": {
+     "description": "Numeric TikTok user ID; supply this or handle.",
+     "type": "string",
+     "pattern": "^[0-9]{1,25}$"
+    },
+    "timeout": {
+     "default": 50,
+     "description": "Seconds Litescrape may spend before giving up (max 50, default 50). A timed-out call is not billed.",
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 50
+    }
+   },
+   "additionalProperties": false
+  }
+ }
+}

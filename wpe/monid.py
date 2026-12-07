@@ -38,6 +38,10 @@ class CodeError(Exception):
     """A 404 on post means our code is wrong (bad path/tool id), never a data gap."""
 
 
+class InvalidInput(Exception):
+    """A 400 on post: the endpoint refused our input (e.g. a wrong type). No run, no charge."""
+
+
 class LowBalance(Exception):
     pass
 
@@ -172,6 +176,8 @@ class MonidClient:
             raise CodeError(f"404 on post for tool {tool!r}: fix the code")
         if _is_low_balance(code, text):
             raise LowBalance(text)
+        if code == 400:
+            raise InvalidInput(f"400 on post for tool {tool!r}: {text[:300]}")
         if code >= 400:
             raise RuntimeError(f"post {code}: {text[:200]}")
         return run_id_of(json.loads(text))

@@ -1,0 +1,28 @@
+{
+ "provider": "litescrape",
+ "endpoint": "/facebook/page-posts",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "handle": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+     "description": "Public page handle without a URL, such as NASA."
+    },
+    "timeout": {
+     "default": 50,
+     "description": "Seconds Litescrape may spend before giving up (max 50, default 50). A timed-out call is not billed.",
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "handle"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

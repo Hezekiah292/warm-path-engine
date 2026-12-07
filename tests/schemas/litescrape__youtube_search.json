@@ -1,0 +1,94 @@
+{
+ "provider": "litescrape",
+ "endpoint": "/youtube/search",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "type": {
+     "description": "Result type. Omit for mixed results. Movies appear in video_results. Channels and playlists cannot use upload_date, duration or features. Shorts cannot use duration. Movies cannot use live, subtitles, creative_commons or 3d features.",
+     "type": "string",
+     "enum": [
+      "channel",
+      "movie",
+      "playlist",
+      "shorts",
+      "video"
+     ]
+    },
+    "upload_date": {
+     "description": "Limit results by upload date.",
+     "type": "string",
+     "enum": [
+      "this_month",
+      "this_week",
+      "this_year",
+      "today"
+     ]
+    },
+    "duration": {
+     "description": "Video duration: under 3 minutes, 3\u201320 minutes, or over 20 minutes.",
+     "type": "string",
+     "enum": [
+      "between_3_and_20_min",
+      "over_20_min",
+      "under_3_min"
+     ]
+    },
+    "features": {
+     "description": "Comma-separated features: live, 4k, hd, subtitles, creative_commons, 360, vr180, 3d, hdr, location. Combined features must all match.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 160
+    },
+    "sort_by": {
+     "description": "YouTube ranking: relevance (default) or popularity. Popularity is not a strict numerical view-count sort. Uses YouTube's current ranking choices.",
+     "type": "string",
+     "enum": [
+      "popularity",
+      "relevance"
+     ]
+    },
+    "q": {
+     "description": "Search query. Required for the first page; omit with page_token. Required on the first page.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2048
+    },
+    "hl": {
+     "description": "YouTube interface language, such as en or pt-BR. Defaults to en. Omit with page_token.",
+     "type": "string",
+     "pattern": "^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$"
+    },
+    "gl": {
+     "description": "Two-letter country code. Defaults to US. Omit with page_token.",
+     "type": "string",
+     "pattern": "^[A-Za-z]{2}$"
+    },
+    "sp": {
+     "description": "Advanced YouTube filter token from a results URL. Use either sp or named filters, never both. Omit with page_token. Use either sp or named filters, never both. Raw or once-URL-encoded values from a YouTube results URL are accepted.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2048,
+     "pattern": "^[a-zA-Z0-9_+\\/=%-]+$"
+    },
+    "page_token": {
+     "description": "Opaque next_page_token from the preceding response. Send it alone to continue the same search; tokens expire after one hour. Send page_token alone, without query, locale or filter parameters. It preserves all filters.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 32768,
+     "pattern": "^ct2_[A-Za-z0-9_-]{100,}$"
+    },
+    "timeout": {
+     "default": 50,
+     "description": "Seconds Litescrape may spend before giving up (max 50, default 50). A timed-out call is not billed.",
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 50
+    }
+   },
+   "additionalProperties": false
+  }
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "provider": "anyapi",
+ "endpoint": "/linkedin.profile_reactions",
+ "input": {
+  "body": {
+   "additionalProperties": false,
+   "title": "LinkedIn profile reactions input",
+   "type": "object",
+   "properties": {
+    "route": {
+     "description": "Upstream source to run on. Omit it to let AnyAPI pick a source and fail over between sources. Paid from your balance, the call costs the price AnyAPI charges, at most `max_cost_usd` (left out, the highest price below among routes with at least 95% uptime over 50 or more requests, or the listed price when none has); paid by x402 or MPP, it costs the listed price. The listed price without a route is \"alpaca\"'s. alpaca ($0.0025 per call, 99% uptime); hedgehog ($0.00386 per call, 100% uptime). A route can refuse an input it cannot apply with a 400 source_unknown (not charged): retry on another route, or omit that input.",
+     "type": "string",
+     "enum": [
+      "alpaca",
+      "hedgehog"
+     ]
+    },
+    "limit": {
+     "default": 100,
+     "description": "Maximum number of reactions to return. One upstream page holds 100.",
+     "maximum": 100,
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_cost_usd": {
+     "description": "The most this call may cost, in US dollars (for example 0.005). Left out: the named route's price for the request, or, without `route`, the highest price among the routes listed under `route` with at least 95% uptime over 50 or more requests (the listed price when none has). Monid holds this amount from your balance and releases what is not charged. Without `route`, AnyAPI picks the source and you pay the price it charges. A source priced above it is not used; when none is at or below it, the call is refused before it runs with no charge (400 max_cost_exceeded, naming the cheapest price). Paid by x402 or MPP, the call costs its quoted price and this only lowers what AnyAPI may charge for it.",
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "url": {
+     "description": "Full URL of the LinkedIn member profile whose reactions to list, for example https://www.linkedin.com/in/williamhgates.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "example": {
+    "limit": 10,
+    "url": "https://www.linkedin.com/in/williamhgates"
+   }
+  },
+  "bodyType": "json"
+ }
+}

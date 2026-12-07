@@ -1,0 +1,22 @@
+{
+ "provider": "scrapecreators",
+ "endpoint": "/linkedin/profile",
+ "input": {
+  "queryParams": {
+   "additionalProperties": false,
+   "type": "object",
+   "properties": {
+    "url": {
+     "examples": [
+      "https://www.linkedin.com/in/parrsam/"
+     ],
+     "description": "The URL of the LinkedIn profile to get",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  }
+ }
+}

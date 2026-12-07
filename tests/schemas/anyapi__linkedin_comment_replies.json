@@ -1,0 +1,37 @@
+{
+ "provider": "anyapi",
+ "endpoint": "/linkedin.comment_replies",
+ "input": {
+  "body": {
+   "additionalProperties": false,
+   "title": "LinkedIn comment replies input",
+   "type": "object",
+   "properties": {
+    "route": {
+     "description": "Upstream source to run on. Omit it to let AnyAPI pick a source and fail over between sources. Paid from your balance, the call costs the price AnyAPI charges, at most `max_cost_usd` (left out, the highest price below among routes with at least 95% uptime over 50 or more requests, or the listed price when none has); paid by x402 or MPP, it costs the listed price. The listed price without a route is \"hedgehog\"'s. hedgehog ($0.0026 per call, 92.7% uptime).",
+     "type": "string",
+     "enum": [
+      "hedgehog"
+     ]
+    },
+    "max_cost_usd": {
+     "description": "The most this call may cost, in US dollars (for example 0.005). Left out: the named route's price for the request, or, without `route`, the highest price among the routes listed under `route` with at least 95% uptime over 50 or more requests (the listed price when none has). Monid holds this amount from your balance and releases what is not charged. Without `route`, AnyAPI picks the source and you pay the price it charges. A source priced above it is not used; when none is at or below it, the call is refused before it runs with no charge (400 max_cost_exceeded, naming the cheapest price). Paid by x402 or MPP, the call costs its quoted price and this only lowers what AnyAPI may charge for it.",
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "url": {
+     "pattern": "^https?://(?:[A-Za-z0-9-]+\\.)?linkedin\\.com/.+[?&]dashCommentUrn=",
+     "description": "LinkedIn comment URL, as returned in the url field of linkedin.post_comments or copied with \"Copy link to comment\" (a /feed/update/... link carrying commentUrn and dashCommentUrn). A reply's URL returns the thread it belongs to. A post URL without dashCommentUrn is refused as invalid input, with no charge.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "example": {
+    "url": "https://www.linkedin.com/feed/update/urn:li:activity:7510715600319467520?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7510715600319467520%2C7510749329649725442%29&dashCommentUrn=urn%3Ali%3Afsd_comment%3A%287510749329649725442%2Curn%3Ali%3Aactivity%3A7510715600319467520%29"
+   }
+  },
+  "bodyType": "json"
+ }
+}

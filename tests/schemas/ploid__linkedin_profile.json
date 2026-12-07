@@ -1,0 +1,21 @@
+{
+ "provider": "ploid",
+ "endpoint": "/linkedin/profile",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string",
+     "minLength": 1,
+     "description": "LinkedIn profile URL, vanity slug, or @handle."
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

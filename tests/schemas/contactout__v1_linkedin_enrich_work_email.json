@@ -1,0 +1,25 @@
+{
+ "provider": "contactout",
+ "endpoint": "/v1/linkedin/enrich/work-email",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "profile": {
+     "type": "string",
+     "pattern": "^https?:\\/\\/.*linkedin\\.com\\/(in|pub)\\/",
+     "description": "The fully formed LinkedIn profile URL, e.g. 'https://www.linkedin.com/in/example-person'."
+    },
+    "profile_only": {
+     "description": "If true, returns the profile WITHOUT contact information and bills one search credit instead of email/phone credits.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "profile"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

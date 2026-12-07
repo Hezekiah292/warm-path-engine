@@ -1,0 +1,75 @@
+{
+ "provider": "anyapi",
+ "endpoint": "/people_search.aviato_company_employees",
+ "input": {
+  "body": {
+   "anyOf": [
+    {
+     "required": [
+      "domain"
+     ]
+    },
+    {
+     "required": [
+      "linkedinUrl"
+     ]
+    },
+    {
+     "required": [
+      "companyId"
+     ]
+    }
+   ],
+   "additionalProperties": false,
+   "title": "Company Employees - Aviato input",
+   "type": "object",
+   "properties": {
+    "companyId": {
+     "minLength": 1,
+     "description": "Aviato company id, as any Aviato SKU's companyId output returns it.",
+     "type": "string"
+    },
+    "route": {
+     "description": "Upstream source to run on. Omit it to let AnyAPI pick a source and fail over between sources. Paid from your balance, the call costs the price AnyAPI charges, at most `max_cost_usd` (left out, the highest price below among routes with at least 95% uptime over 50 or more requests, or the listed price when none has); paid by x402 or MPP, it costs the listed price. The listed price without a route is \"aviato\"'s. aviato ($0.006 per call, 99.9% uptime).",
+     "type": "string",
+     "enum": [
+      "aviato"
+     ]
+    },
+    "linkedinUrl": {
+     "pattern": "(?i)linkedin\\.com/company/[^/?#]+",
+     "description": "LinkedIn company page URL, e.g. https://www.linkedin.com/company/posthog.",
+     "type": "string"
+    },
+    "domain": {
+     "minLength": 1,
+     "description": "Company website domain, e.g. posthog.com. A full URL works too; only its host is sent.",
+     "type": "string"
+    },
+    "limit": {
+     "default": 100,
+     "description": "Employees per page. A page costs the same at any size.",
+     "maximum": 100,
+     "type": "integer",
+     "minimum": 1
+    },
+    "page": {
+     "default": 1,
+     "description": "One-based page of employees.",
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_cost_usd": {
+     "description": "The most this call may cost, in US dollars (for example 0.005). Left out: the named route's price for the request, or, without `route`, the highest price among the routes listed under `route` with at least 95% uptime over 50 or more requests (the listed price when none has). Monid holds this amount from your balance and releases what is not charged. Without `route`, AnyAPI picks the source and you pay the price it charges. A source priced above it is not used; when none is at or below it, the call is refused before it runs with no charge (400 max_cost_exceeded, naming the cheapest price). Paid by x402 or MPP, the call costs its quoted price and this only lowers what AnyAPI may charge for it.",
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   },
+   "example": {
+    "domain": "posthog.com",
+    "limit": 10
+   }
+  },
+  "bodyType": "json"
+ }
+}

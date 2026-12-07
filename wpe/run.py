@@ -132,7 +132,10 @@ def drive(run_dir, ans, ask, transport_spec, agent, workers, poll):
     if bell and unfinished:
         return {"status": "bell", "unfinished": len(unfinished),
                 "dropped": sum(len(read_jsonl(os.path.join(d, "dropped_at_bell.jsonl"))) for d in dirs)}
-    return {"status": "done", "delivery": step6_deliver.deliver(run_dir, ask, ans["parts"], ans["warm_paths_per_target"]), "ledger": snap}
+    call_errors = [e for d in dirs for e in read_jsonl(os.path.join(d, "call_errors.jsonl"))]
+    return {"status": "done", "delivery": step6_deliver.deliver(run_dir, ask, ans["parts"], ans["warm_paths_per_target"]),
+            "ledger": snap, "call_errors": len(call_errors),
+            "tools_skipped": sorted({e["tool"] for e in call_errors if e.get("action")})}
 
 
 def _code_change(h, frozen, start_hashes, dirs, step_dirs, procs, ask, approvals, ledger, events, run_dir,

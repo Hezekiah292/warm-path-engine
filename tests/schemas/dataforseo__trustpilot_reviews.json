@@ -1,0 +1,34 @@
+{
+ "provider": "dataforseo",
+ "endpoint": "/trustpilot/reviews",
+ "input": {
+  "body": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "domain": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 255,
+     "description": "Company domain as listed on Trustpilot, e.g. 'www.apple.com'."
+    },
+    "sort_by": {
+     "description": "Results sorting parameter (default relevance)",
+     "type": "string",
+     "minLength": 1
+    },
+    "depth": {
+     "description": "Parsing depth (default 20 maximum value: 200 Your account will be billed per each SERP containing up to 20 results; max 200)",
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 200
+    }
+   },
+   "required": [
+    "domain"
+   ],
+   "additionalProperties": false
+  },
+  "bodyType": "json"
+ }
+}

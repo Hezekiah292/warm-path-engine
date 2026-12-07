@@ -111,7 +111,7 @@
   "input": {
    "queryParams": {
     "q": "{query}",
-    "m": "20"
+    "m": 20
    }
   }
  },
@@ -186,7 +186,7 @@
   "input": {
    "queryParams": {
     "q": "{query}",
-    "m": "20"
+    "m": 20
    }
   }
  },

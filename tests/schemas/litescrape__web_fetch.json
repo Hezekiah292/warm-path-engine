@@ -1,0 +1,435 @@
+{
+ "provider": "litescrape",
+ "endpoint": "/web/fetch",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "timeout": {
+     "default": 50,
+     "description": "Seconds Litescrape may spend before giving up (max 50, default 50). A timed-out call is not billed.",
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 50
+    }
+   },
+   "additionalProperties": false
+  },
+  "body": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 8192,
+     "description": "Public HTTP(S) URL to capture, 1-8,192 characters. Include http:// or https://; bare domains are rejected. The host must be public, on port 80 or 443, without embedded credentials."
+    },
+    "remove_overlay": {
+     "description": "Remove modal and cookie-banner overlays from the page.",
+     "type": "boolean"
+    },
+    "detach_invisibles": {
+     "description": "Drop display:none elements from the page.",
+     "type": "boolean"
+    },
+    "wait_for_selector": {
+     "description": "CSS selector to wait for after navigation, 1-2,048 characters. POST also accepts a list of 1-16 selectors.",
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 2048
+      },
+      {
+       "minItems": 1,
+       "maxItems": 16,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+       }
+      }
+     ]
+    },
+    "set_cookies": {
+     "description": "POST only. 1-100 cookies in Set-Cookie syntax (name=value; Path=/; Domain=...), one line each, up to 4,096 characters.",
+     "minItems": 1,
+     "maxItems": 100,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 4096
+     }
+    },
+    "user_agent": {
+     "description": "User-Agent for the page request, 1-1,024 characters without control characters. Defaults to the browser's own.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "inject_page_script": {
+     "description": "POST only. 1-8 scripts (source, or a URL to a script), up to 8,192 characters each, run in the main frame.",
+     "minItems": 1,
+     "maxItems": 8,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+     }
+    },
+    "inject_frame_script": {
+     "description": "POST only. 1-8 scripts (source, or a URL to a script), up to 8,192 characters each, run in every frame.",
+     "minItems": 1,
+     "maxItems": 8,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+     }
+    },
+    "page_timeout": {
+     "description": "Seconds from 1 through 180 for page loading and browser operations. Cannot extend the total request budget set by timeout.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 180
+    },
+    "locale": {
+     "description": "Browser locale as a language tag, 2-64 characters. Defaults to the browser's own.",
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 64,
+     "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+    },
+    "referer": {
+     "description": "HTTP(S) URL sent as the Referer.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 8192
+    },
+    "assert_status_code": {
+     "description": "Expected origin HTTP status, 100-599. A different status is rejected; otherwise a rendered error page is a successful capture.",
+     "type": "integer",
+     "minimum": 100,
+     "maximum": 599
+    },
+    "viewport": {
+     "description": "POST only. Browser viewport; width and height are required. Default: 1280 x 1280.",
+     "type": "object",
+     "properties": {
+      "width": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 4096,
+       "description": "Viewport width in CSS pixels, 1-4,096. Required."
+      },
+      "height": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 4096,
+       "description": "Viewport height in CSS pixels, 1-4,096. Required."
+      },
+      "device_scale_factor": {
+       "description": "Device pixel ratio, greater than 0 and at most 4.",
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 4
+      },
+      "is_mobile": {
+       "description": "Emulate a mobile device.",
+       "type": "boolean"
+      },
+      "is_landscape": {
+       "description": "Use landscape orientation.",
+       "type": "boolean"
+      },
+      "has_touch": {
+       "description": "Emulate touch support.",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "width",
+      "height"
+     ],
+     "additionalProperties": false
+    },
+    "robots_txt": {
+     "description": "User agent, 1-256 characters, to check against the site's robots.txt; disallowed URLs are rejected.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 256
+    },
+    "respond_timing": {
+     "description": "Page readiness condition to reach before responding.",
+     "type": "string",
+     "enum": [
+      "html",
+      "media-idle",
+      "mutation-idle",
+      "network-idle",
+      "resource-idle",
+      "visible-content"
+     ]
+    },
+    "respond_with": {
+     "description": "Output format: content (default; main content as Markdown, or the whole page when extraction keeps too little), markdown (whole page as Markdown), html, text, frontmatter (content plus front matter), or a '+' combination such as markdown+frontmatter. For screenshots use /web/screenshot.",
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 64
+    },
+    "with_links_summary": {
+     "description": "true, false or all: add a links list to the response.",
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "string",
+       "const": "all"
+      }
+     ]
+    },
+    "with_images_summary": {
+     "description": "Add an images list to the response.",
+     "type": "boolean"
+    },
+    "retain_images": {
+     "description": "Images to keep: all (default), alt (alt text only) or none.",
+     "type": "string",
+     "enum": [
+      "all",
+      "alt",
+      "none"
+     ]
+    },
+    "retain_links": {
+     "description": "Links to keep: all (default), text (link text only), none, or gpt-oss (citation format with a links summary).",
+     "type": "string",
+     "enum": [
+      "all",
+      "gpt-oss",
+      "none",
+      "text"
+     ]
+    },
+    "retain_media": {
+     "description": "How video, audio and embedded video appear: none, text, link (default), image or html.",
+     "type": "string",
+     "enum": [
+      "html",
+      "image",
+      "link",
+      "none",
+      "text"
+     ]
+    },
+    "preset": {
+     "description": "Option preset. Fills only the options the request leaves unset.",
+     "type": "string",
+     "enum": [
+      "agent",
+      "index",
+      "reader",
+      "research",
+      "spider"
+     ]
+    },
+    "no_gfm": {
+     "description": "true, false or table: disable GitHub-flavored Markdown, or only its tables.",
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "string",
+       "const": "table"
+      }
+     ]
+    },
+    "target_selector": {
+     "description": "CSS selector to extract, 1-2,048 characters; POST also accepts a list of 1-16 selectors. Implies waiting for the selector. Match-all selectors are rejected.",
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 2048
+      },
+      {
+       "minItems": 1,
+       "maxItems": 16,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+       }
+      }
+     ]
+    },
+    "remove_selector": {
+     "description": "CSS selector removed before extraction, 1-2,048 characters; POST also accepts a list of 1-16 selectors.",
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 2048
+      },
+      {
+       "minItems": 1,
+       "maxItems": 16,
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+       }
+      }
+     ]
+    },
+    "keep_img_data_url": {
+     "description": "Keep inline data: images in Markdown.",
+     "type": "boolean"
+    },
+    "with_iframe": {
+     "description": "true, false or quoted: include iframe content before extraction.",
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "string",
+       "const": "quoted"
+      }
+     ]
+    },
+    "with_shadow_dom": {
+     "description": "Include open shadow DOM content before extraction.",
+     "type": "boolean"
+    },
+    "engine": {
+     "description": "auto (default; lightweight HTTP first, a browser when needed), browser, or curl (no JavaScript).",
+     "type": "string",
+     "enum": [
+      "auto",
+      "browser",
+      "curl"
+     ]
+    },
+    "token_budget": {
+     "description": "Integer 1-10,000,000. Reject the page when its token count exceeds the budget.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10000000
+    },
+    "markdown": {
+     "description": "POST only. Markdown formatting options.",
+     "type": "object",
+     "properties": {
+      "heading_style": {
+       "description": "Markdown heading style: setext (underlined) or atx (# prefixed).",
+       "type": "string",
+       "enum": [
+        "setext",
+        "atx"
+       ]
+      },
+      "hr": {
+       "description": "Markdown used for horizontal rules, 1-128 characters.",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "bullet_list_marker": {
+       "description": "Marker for bulleted list items.",
+       "type": "string",
+       "enum": [
+        "-",
+        "+",
+        "*"
+       ]
+      },
+      "em_delimiter": {
+       "description": "Delimiter for emphasis.",
+       "type": "string",
+       "enum": [
+        "_",
+        "*"
+       ]
+      },
+      "strong_delimiter": {
+       "description": "Delimiter for strong emphasis.",
+       "type": "string",
+       "enum": [
+        "__",
+        "**"
+       ]
+      },
+      "link_style": {
+       "description": "How links are written: inlined, referenced (reference-style) or discarded.",
+       "type": "string",
+       "enum": [
+        "inlined",
+        "referenced",
+        "discarded"
+       ]
+      },
+      "link_reference_style": {
+       "description": "Reference format when link_style is referenced.",
+       "type": "string",
+       "enum": [
+        "full",
+        "collapsed",
+        "shortcut",
+        "discarded"
+       ]
+      }
+     },
+     "additionalProperties": false
+    },
+    "markdown_chunking": {
+     "description": "true, h1-h5, structured or s1-s5: split the Markdown and return chunks.",
+     "type": "string",
+     "enum": [
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "structured",
+      "true"
+     ]
+    },
+    "max_tokens": {
+     "description": "Integer 500-10,000,000. Trim content to this many tokens.",
+     "type": "integer",
+     "minimum": 500,
+     "maximum": 10000000
+    },
+    "base": {
+     "description": "Resolve relative links against the requested URL (initial, default) or the final URL after redirects (final).",
+     "type": "string",
+     "enum": [
+      "final",
+      "initial"
+     ]
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "additionalProperties": false
+  },
+  "bodyType": "json"
+ }
+}

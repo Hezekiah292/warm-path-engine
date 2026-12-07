@@ -1,0 +1,35 @@
+{
+ "provider": "litescrape",
+ "endpoint": "/x/user-posts",
+ "input": {
+  "queryParams": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "username": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9_]{1,15}$",
+     "description": "X username, with or without a leading @. Profile URLs are not accepted."
+    },
+    "cursor": {
+     "description": "Continuation cursor returned for the same username.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 4096,
+     "pattern": "^[A-Za-z0-9_+\\/=-]+$"
+    },
+    "timeout": {
+     "default": 50,
+     "description": "Seconds Litescrape may spend before giving up (max 50, default 50). A timed-out call is not billed.",
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "username"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

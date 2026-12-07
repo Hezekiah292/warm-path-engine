@@ -1,0 +1,35 @@
+{
+ "provider": "trustpilot",
+ "endpoint": "/get_company_reviews",
+ "input": {
+  "queryParams": {
+   "additionalProperties": false,
+   "type": "object",
+   "properties": {
+    "domain": {
+     "description": "Company domain/identifying name as used on Trustpilot",
+     "type": "string"
+    },
+    "page": {
+     "description": "Page number",
+     "type": "integer"
+    },
+    "sort": {
+     "description": "Sort order for reviews",
+     "type": "string"
+    },
+    "stars": {
+     "description": "Filter by star rating (1-5)",
+     "type": "string"
+    },
+    "keyword": {
+     "description": "Search keyword within reviews",
+     "type": "string"
+    }
+   },
+   "required": [
+    "domain"
+   ]
+  }
+ }
+}

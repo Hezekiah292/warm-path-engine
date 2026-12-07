@@ -1,0 +1,74 @@
+{
+ "provider": "dataforseo",
+ "endpoint": "/google-business/reviews",
+ "input": {
+  "body": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "keyword": {
+     "description": "Business name, ideally with city; required unless cid or place_id is given.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 700
+    },
+    "cid": {
+     "description": "Google Maps cid of the business (from google-maps or google-business-info); alternative to keyword.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40
+    },
+    "place_id": {
+     "description": "Google place_id of the business; alternative to keyword.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "location_name": {
+     "description": "Full location name exactly as listed in the locations dictionary, e.g. 'London,England,United Kingdom' or 'United States'.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "location_code": {
+     "description": "Numeric location code from the locations dictionary, e.g. 2840 (United States).",
+     "type": "integer",
+     "exclusiveMinimum": 0,
+     "maximum": 9007199254740991
+    },
+    "location_coordinate": {
+     "description": "'latitude,longitude,radius' with the radius in metres (200-19999), e.g. '52.6178549,-155.352142,1000'.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60
+    },
+    "language_name": {
+     "description": "Full language name, e.g. 'English'.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60
+    },
+    "language_code": {
+     "description": "Language code, e.g. 'en'.",
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 10
+    },
+    "depth": {
+     "description": "Results to collect (1-4490, default 10); billed per page of 10.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 4490
+    },
+    "sort_by": {
+     "description": "Results sorting parameters (default relevant)",
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "additionalProperties": false,
+   "description": "The vendor requires a location (location_name, location_code or location_coordinate) and a language (language_name or language_code)."
+  },
+  "bodyType": "json"
+ }
+}

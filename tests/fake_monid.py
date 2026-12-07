@@ -44,6 +44,8 @@ class FakeTransport:
         spec = self.s["tools"].get(tool)
         if spec is None or spec.get("status_404"):
             return 404, b'{"error":"not found"}'
+        if spec.get("status_400"):  # the endpoint refuses the input (VALIDATION_FAILED)
+            return 400, b'{"error":"VALIDATION_FAILED","message":"Invalid input: expected number, received string"}'
         if self._bump("low:" + tool) <= spec.get("low_balance_first", 0):
             return 402, b'{"error":"insufficient balance"}'
         rid = uuid.uuid4().hex

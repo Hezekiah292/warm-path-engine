@@ -33,7 +33,10 @@ class Caller:
         self.dropped = os.path.join(run_dir, "dropped_at_bell.jsonl")
         self.events = os.path.join(run_dir, "events.jsonl")
         self._lock = threading.Lock()
-        self.stats = {"cache_hits": 0, "posts": 0, "empty_retries": 0, "blocked_resends": 0}
+        self.stats = {"cache_hits": 0, "posts": 0, "empty_retries": 0, "blocked_resends": 0, "invalid_input": 0,
+                      "call_errors": 0}
+        self.skipped_tools = set()  # tools whose input the endpoint refused (400): skipped for the rest of the run
+        self.errors = os.path.join(run_dir, "call_errors.jsonl")  # refused calls: logged, the run goes on
 
     # -- logs --
     def _log_dropped(self, key, info):
@@ -56,6 +59,8 @@ class Caller:
     def call(self, investor, tool, inp, price):
         """Returns the reply dict, or None if dropped/left/refused by budget."""
         key = call_key(tool, inp)
+        if tool in self.skipped_tools:
+            return None
         hit = self.cached(tool, inp)
         if hit is not None:
             self.stats["cache_hits"] += 1
@@ -95,6 +100,23 @@ class Caller:
                     time.sleep(0.002)
                 try:
                     reply, raw = self._post_and_wait(key, investor, tool, inp)
+                except monid.InvalidInput as e:
+                    # logged, that call type skipped; never crashes a thread or stops the run
+                    with self._lock:
+                        first = tool not in self.skipped_tools
+                        self.skipped_tools.add(tool)
+                        self.stats["invalid_input"] += 1
+                    if first:
+                        append_jsonl(self.errors, {"step": self.step, "tool": tool, "investor": investor,
+                                                   "error": str(e), "action": "tool skipped for this run",
+                                                   "t": time.time()})
+                    return None
+                except (RuntimeError, OSError, ValueError) as e:  # any other refused call: logged, run goes on
+                    with self._lock:
+                        self.stats["call_errors"] += 1
+                    append_jsonl(self.errors, {"step": self.step, "tool": tool, "investor": investor,
+                                               "key": key, "error": repr(e)[:500], "t": time.time()})
+                    return None
                 finally:
                     self.ledger.release(self.step)
                 if reply is None:
