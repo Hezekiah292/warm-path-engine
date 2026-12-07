@@ -108,6 +108,8 @@ def check_key_client(client):
 
 
 POLL = 0.25          # every run is checked every 0.25 s, fixed, no backoff (as the investor engine)
+BUSY_WAITS = (1, 2, 4, 8, 16)  # a 5xx is sent again after these waits (31 s in all), then logged
+NOTFOUND_TRIES = 3             # a 404 on post is sent again this many times, then logged and skipped
 POOL = 1200          # own HTTP pool of 1200 connections
 IN_FLIGHT = 600      # at most 600 requests open at once (each a post or a poll)
 
@@ -171,6 +173,7 @@ class MonidClient:
         other endpoints keep going. A rate-limited post created no run, so sending it again
         is not a second post."""
         ep = self._endpoint_of(fn, args)
+        busy = missing = 0
         while True:
             if ep is not None:
                 with self._blk_lock:
@@ -180,6 +183,17 @@ class MonidClient:
             code, raw = fn(*args)
             text = raw.decode("utf-8", "replace")
             wait = _retry_after(code, text)
+            if wait is None and code >= 500 and busy < len(BUSY_WAITS):
+                # Monid busy (503 or other 5xx): no run was made or the reply was not given;
+                # wait and send the same request again instead of dropping the call
+                time.sleep(BUSY_WAITS[busy])
+                busy += 1
+                continue
+            if wait is None and code == 404 and fn == getattr(self.t, "post", None) and missing < NOTFOUND_TRIES:
+                # a 404 on a tool that works for other calls is Monid's, not ours: try again
+                time.sleep(1.0)
+                missing += 1
+                continue
             if wait is None:
                 return code, raw, text
             if ep is not None:

@@ -120,7 +120,7 @@ class Caller:
                                                    "error": str(e), "action": "tool skipped for this run",
                                                    "t": time.time()})
                     return None
-                except (RuntimeError, OSError, ValueError) as e:  # any other refused call: logged, run goes on
+                except (monid.CodeError, RuntimeError, OSError, ValueError) as e:  # any other refused call: logged, run goes on
                     with self._lock:
                         self.stats["call_errors"] += 1
                     append_jsonl(self.errors, {"step": self.step, "tool": tool, "investor": investor,

@@ -428,10 +428,12 @@ def test_rule_25_report_true_false():
 
 
 # ---- build ----
-def test_build_404_on_post_is_code_error(tmp_path):
+def test_build_404_on_post_is_logged_never_crashes(tmp_path, monkeypatch):
+    # a 404 is tried again, then logged for that call and skipped: never kills a thread (user, 7 Dec)
+    monkeypatch.setattr(monid.time, "sleep", lambda s: None)
     c, _, _ = caller_for(tmp_path, **{"web.search": {"status_404": True}})
-    with pytest.raises(monid.CodeError):
-        c.call("i1", "web.search", Q, 0.01)
+    assert c.call("i1", "web.search", Q, 0.01) is None
+    assert c.stats["call_errors"] == 1
 
 
 def test_build_real_line_ends_only(tmp_path):
