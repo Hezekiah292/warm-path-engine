@@ -15,12 +15,12 @@ from .ledger import LedgerManager
 from .proc import step_main
 from .steps import step1_intake, step6_deliver
 
-CALLING = ["s2", "s3", "sd", "b2", "b3"]
-LAST_CALLING = ["s3", "sd", "b3"]  # resolution, and Part A's social deeper (last before Opus)
+CALLING = ["s2", "s3", "sd", "b2", "b3", "s5r"]
+LAST_CALLING = ["s3", "sd", "b3", "s5r"]  # Part A's social deeper, and LinkedIn resolution after Opus
 PART_STEPS = {"A": ["s2", "s3", "s4", "sd"], "B": ["b2", "b3", "b4"]}
-PROCESS_STEPS = ["s2", "s3", "s4", "sd", "b2", "b3", "b4", "s5"]
+PROCESS_STEPS = ["s2", "s3", "s4", "sd", "b2", "b3", "b4", "s5", "s5r"]
 FINAL_AGENT_STEP = "s5"  # the only step with an agent; steps 1-4 of both parts are code only
-DERIVED = ["s3_sorted.jsonl", "s4_ranked.jsonl", "sd_ranked.jsonl", "s5_final.jsonl", "s5_agent_raw.jsonl"]
+DERIVED = ["s3_sorted.jsonl", "s4_ranked.jsonl", "sd_ranked.jsonl", "s5_final.jsonl", "s5_agent_raw.jsonl", "s5r_final.jsonl"]
 
 
 def part_dirs(run_dir, labels):
@@ -72,7 +72,7 @@ def start(run_dir, investors_path, answers, ask, transport_spec="http", agent=No
 
 
 def _spawn(ctx, step, ans, ledger, frozen, transport_spec, agent, workers):
-    d = dict(ans["parts"])["B" if step.startswith("b") else "A"] if step != "s5" else ans["_leader_dir"]
+    d = dict(ans["parts"])["B" if step.startswith("b") else "A"] if step not in ("s5", "s5r") else ans["_leader_dir"]
     p = ctx.Process(target=step_main, name=step, args=(step, d, ans, ledger, frozen, transport_spec,
                                                      agent if step == FINAL_AGENT_STEP else None, workers))
     p.start()
@@ -88,7 +88,7 @@ def drive(run_dir, ans, ask, transport_spec, agent, workers, poll):
         f.write(frozen)
     labels = [lb for lb, _ in ans["parts"]]
     dirs = [d for _, d in ans["parts"]]
-    steps = [st for lb in labels for st in PART_STEPS[lb]] + ["s5"]
+    steps = [st for lb in labels for st in PART_STEPS[lb]] + ["s5", "s5r"]
     step_dirs = {st: (dict(ans["parts"])["B"] if st.startswith("b") else run_dir) for st in steps}
     events = os.path.join(run_dir, "events.jsonl")
     mgr = LedgerManager()
@@ -213,7 +213,7 @@ def after_bell(run_dir, ask, new_bell, transport_spec="http", agent=None, worker
 
 
 def _reset_for_resume(run_dir):
-    for n in ["s2.done", "s3.done", "s4.done", "sd.done", "s5.done", "unfinished_at_bell.jsonl"]:
+    for n in ["s2.done", "s3.done", "s4.done", "sd.done", "s5.done", "s5r.done", "unfinished_at_bell.jsonl"]:
         p = os.path.join(run_dir, n)
         if os.path.exists(p):
             os.remove(p)

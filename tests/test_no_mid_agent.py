@@ -26,7 +26,10 @@ def test_no_agent_steps_1_to_4_code_has_no_agent_or_model(rel):
 def test_no_agent_only_final_step_gets_an_agent():
     with pytest.raises(RuntimeError):
         proc.StepContext("s3", "/nonexistent", {}, None, "h", "fake:x", agent=lambda p: "")
-    assert run.FINAL_AGENT_STEP == "s5" and run.PROCESS_STEPS[-1] == "s5"
+    with pytest.raises(RuntimeError):  # LinkedIn resolution after Opus is code only
+        proc.StepContext("s5r", "/nonexistent", {}, None, "h", "fake:x", agent=lambda p: "")
+    # the agent step is the last step before the code-only LinkedIn resolution of its kept people
+    assert run.FINAL_AGENT_STEP == "s5" and run.PROCESS_STEPS[-2:] == ["s5", "s5r"]
 
 
 def test_no_agent_runtime_only_step5_process_calls_the_agent(env, tmp_path):

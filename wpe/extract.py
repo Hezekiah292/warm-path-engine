@@ -28,6 +28,9 @@ def _name(d):
             n = _name(v)
             if n:
                 return n
+    first, last = d.get("firstName") or d.get("first_name"), d.get("lastName") or d.get("last_name")
+    if isinstance(first, str) and isinstance(last, str) and (first.strip() or last.strip()):
+        return " ".join(x.strip() for x in (first, last) if x.strip())  # Sales Navigator gives the parts
     return None
 
 

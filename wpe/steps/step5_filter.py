@@ -9,6 +9,7 @@ The agent:
 - moves people linked only by the target's investment to a separate sheet;
 - merges people who are the same person (rule 22).
 """
+from ..extract import person_companies
 import json
 import time
 import os
@@ -330,4 +331,5 @@ def _row(p, inv):
             "sources": sorted({e["category"] for e in p["evidence"]}),
             "raw_keys": sorted({e["raw_key"] for e in p["evidence"] if e.get("raw_key")}),
             "flags": p.get("flags", []), "merged_from": p.get("merged_from", []),
-            "filter_reason": p.get("filter_reason")}
+            "filter_reason": p.get("filter_reason"),
+            "person_company": next(iter(sorted({c for e in p["evidence"] for c in person_companies(e.get("record")) if c})), None)}

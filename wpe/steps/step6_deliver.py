@@ -60,7 +60,10 @@ def deliver(run_dir, ask, parts=None, limit=None):
     if ans is None or ans.strip().lower() not in ("yes", "no", "y", "n"):
         raise ValueError("final question not answered")
     include_invested = ans.strip().lower() in ("yes", "y")
-    rows = [r for r in read_jsonl(os.path.join(run_dir, "s5_final.jsonl")) if r.get("type") == "row"]
+    final = os.path.join(run_dir, "s5r_final.jsonl")  # after LinkedIn resolution of the kept people
+    if not os.path.exists(final):
+        final = os.path.join(run_dir, "s5_final.jsonl")
+    rows = [r for r in read_jsonl(final) if r.get("type") == "row"]
     clean = lambda r: {k: v for k, v in r.items() if k not in ("type", "sheet", "investor", "part")}
     out = os.path.join(run_dir, "delivery")
     summary = {"include_invested": include_invested, "files": {}}

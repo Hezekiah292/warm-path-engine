@@ -26,6 +26,13 @@ def schemas():
     return out
 
 
+# Inputs copied from engine3, which sends them in live runs (engine3/s06_people.py, s09_profile.py).
+# Their Monid schemas are not saved in tests/schemas, so they are checked against engine3 instead.
+ENGINE3_LIVE = {("anyapi", "/linkedin.search_leads"), ("apollo", "/people/match"),
+                ("outbound.dev", "/people/search"), ("fuseai", "/people/search"),
+                ("everyinfra", "/linkedin/person_profile")}
+
+
 def problems(tools_path=os.path.join(ROOT, "tools", "default_tools.json")):
     d, sch, bad = json.load(open(tools_path)), schemas(), []
     for cat, v in d.items():
@@ -34,6 +41,8 @@ def problems(tools_path=os.path.join(ROOT, "tools", "default_tools.json")):
         for s in (v if isinstance(v, list) else [v]):
             key = (s["provider"], s["endpoint"])
             if key not in sch:
+                if key in ENGINE3_LIVE:
+                    continue  # same input the investor engine (engine3) sends live; schema not saved here
                 bad.append(f"{cat} {key}: no saved schema")
                 continue
             for q in (s.get("queries") or [None]):

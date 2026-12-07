@@ -44,6 +44,7 @@ ACTIVITY_POSTS = 50
 # Profile pulls whose reply carries the investor's positions (rule: reviews + invested).
 POSITION_CATS = {"linkedin_recommendations", "linkedin_profile"}
 RESOLVE = "linkedin_resolve"
+VERIFY = "linkedin_verify"
 DEEPER = "deeper"  # Part B only: go deeper on a relationship already found
 SOCIAL_DEEPER = "social_deeper"  # step 4d: deeper on social-media two-way warm paths only
 MIN_MENTION_QUERIES = 3
@@ -142,7 +143,7 @@ def _parse_time(v):
 def _check_tools(a, ask):
     tools = a["tools"]
     for cat, spec in list(tools.items()):
-        if cat not in SOURCE_ORDER and cat not in (RESOLVE, DEEPER, SOCIAL_DEEPER):
+        if cat not in SOURCE_ORDER and cat not in (RESOLVE, VERIFY, DEEPER, SOCIAL_DEEPER):
             raise Missing(f"unknown tool category {cat!r}")
         for t in spec if isinstance(spec, list) else [spec]:
             if "tool" not in t or "input" not in t:

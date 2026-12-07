@@ -1,5 +1,5 @@
 {
- "_note": "DEFAULT tools offered at intake (6 Dec 2026). Only tools that worked in the tool tests, paid only (no $0 tools). Removed: Substack (404), Bluesky (0 names), the 3 review tools (empty), Facebook/TikTok/Threads/Reddit (untested). Endorsements are not taken (user, 6 Dec): only recommendations received and given, with exact text. LinkedIn resolution (user, 7 Dec): anyapi /linkedin.search_profiles replaced by apify harvestapi name search (name + company, then name only). Removed (user, 7 Dec): X posts and Instagram user/tagged posts; they need the investor's X or Instagram handle, which only 1 of 50 Meridius investors has.",
+ "_note": "DEFAULT tools offered at intake (6 Dec 2026). Only tools that worked in the tool tests, paid only (no $0 tools). Removed: Substack (404), Bluesky (0 names), the 3 review tools (empty), Facebook/TikTok/Threads/Reddit (untested). Endorsements are not taken (user, 6 Dec): only recommendations received and given, with exact text. LinkedIn resolution (user, 7 Dec): anyapi /linkedin.search_profiles replaced by apify harvestapi name search (name + company, then name only). Removed (user, 7 Dec): X posts and Instagram user/tagged posts; they need the investor's X or Instagram handle, which only 1 of 50 Meridius investors has. LinkedIn resolution (user, 7 Dec, later): engine3's tools replace harvestapi: Sales Navigator, Apollo (domain known), outbound.dev, fuseai; every found link checked with everyinfra person_profile.",
  "linkedin_recommendations": [
   {
    "provider": "apify",
@@ -167,34 +167,61 @@
  },
  "linkedin_resolve": [
   {
-   "provider": "apify",
-   "endpoint": "/harvestapi/linkedin-profile-search-by-name",
-   "price": 0.008,
-   "what": "LinkedIn resolution (user, 7 Dec): replaces anyapi /linkedin.search_profiles; name + the candidate's own company",
+   "provider": "anyapi",
+   "endpoint": "/linkedin.search_leads",
+   "price": 0.06,
+   "what": "LinkedIn resolution as engine3 step 6 (user, 7 Dec): Sales Navigator by name",
    "input": {
     "body": {
-     "profileScraperMode": "Short",
-     "firstName": "{person_first}",
-     "lastName": "{person_last}",
-     "currentCompanies": [
-      "{person_company}"
-     ],
-     "strictSearch": true,
-     "maxItems": 1
+     "query": "{person}"
     }
    }
   },
   {
-   "provider": "apify",
-   "endpoint": "/harvestapi/linkedin-profile-search-by-name",
-   "price": 0.008,
+   "provider": "apollo",
+   "endpoint": "/people/match",
+   "price": 0.026,
+   "what": "engine3: Apollo when the person's firm domain is known (else skipped)",
    "input": {
     "body": {
-     "profileScraperMode": "Short",
-     "firstName": "{person_first}",
-     "lastName": "{person_last}",
-     "strictSearch": true,
-     "maxItems": 1
+     "name": "{person}",
+     "domain": "{person_domain}"
+    }
+   }
+  },
+  {
+   "provider": "outbound.dev",
+   "endpoint": "/people/search",
+   "price": 0.001,
+   "what": "engine3: outbound.dev name + company",
+   "input": {
+    "body": {
+     "query": "{person} {person_company}",
+     "limit": 10
+    }
+   }
+  },
+  {
+   "provider": "outbound.dev",
+   "endpoint": "/people/search",
+   "price": 0.001,
+   "what": "engine3: outbound.dev name only (company unknown)",
+   "input": {
+    "body": {
+     "query": "{person}",
+     "limit": 10
+    }
+   }
+  },
+  {
+   "provider": "fuseai",
+   "endpoint": "/people/search",
+   "price": 0.001875,
+   "what": "engine3: fuseai name search (measured 38.3 names/call)",
+   "input": {
+    "body": {
+     "query": "{person}",
+     "size": 10
     }
    }
   }
@@ -235,5 +262,16 @@
     }
    }
   }
- ]
+ ],
+ "linkedin_verify": {
+  "provider": "everyinfra",
+  "endpoint": "/linkedin/person_profile",
+  "price": 0.000778,
+  "what": "engine3 step 9: full profile scrape confirms the found link is the named person",
+  "input": {
+   "body": {
+    "username": "{linkedin_url}"
+   }
+  }
+ }
 }

@@ -15,7 +15,7 @@ import time
 from ..extract import linkedin_profile, norm_company, norm_name, people, person_companies
 from ..io import append_jsonl
 from ..toolstats import order_tools
-from .step1_intake import RESOLVE, tools_for
+from .step1_intake import RESOLVE, VERIFY, tools_for
 from .step2_source import fill_input
 
 STEP = "s3"
@@ -139,6 +139,21 @@ def run(ctx):
     books, open_res, pend_done = {}, {}, {}
     lock = threading.Lock()
     resolvers = order_tools(tools_for(RESOLVE, a), ctx.tool_stats)
+    verifiers = tools_for(VERIFY, a)
+
+    def verified(inv_id, li, name):
+        """engine3 step 9: scrape the found profile; keep the link only if it is the named person.
+        No verify tool, or the check gives no reply: the name-matched link is kept."""
+        for spec in verifiers:
+            inp = fill_input(spec, {"linkedin_url": li})
+            if inp is None:
+                continue
+            reply = ctx.caller.call(inv_id, spec["tool"], inp, spec["price"])
+            if not reply:
+                return True
+            top = next((n for n, _, _ in people(reply.get("output")) if n), None)  # the profile's own name
+            return top is None or norm_name(top) == norm_name(name)
+        return True
 
     emit_lock = threading.RLock()
 
@@ -190,6 +205,10 @@ def run(ctx):
                             break
                     if not li:
                         li = next((linkedin_profile(v) for v in _strings(reply.get("output")) if linkedin_profile(v)), None)
+                if li and not verified(inv_id, li, p["name"]):
+                    append_jsonl(flags, {"investor": inv_id, "name": p["name"], "tool": spec["tool"], "link": li,
+                                         "flag": "found link is a different person: next tool tried"})
+                    li = None
                 if li:
                     break
             with lock:
