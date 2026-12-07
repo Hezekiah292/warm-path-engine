@@ -16,13 +16,13 @@ def w(p, rows):
 def test_reopen_sourced_without_calls_and_budget_refused(tmp_path):
     d = str(tmp_path)
     rows = [{"type": "candidate", "investor": "i1", "name": "A"},
-            {"type": "investor_done", "investor": "i1", "reason": "sourced"},   # had calls: stays done
-            {"type": "investor_done", "investor": "i2", "reason": "sourced"},   # no call ever posted: reopened
+            {"type": "investor_done", "investor": "i1", "reason": "500 candidates"},  # real end: stays done
+            {"type": "investor_done", "investor": "i2", "reason": "sourced"},   # reopened
             {"type": "investor_done", "investor": "i3", "reason": "budget refused"},
             {"type": "investor_done", "investor": "i4", "reason": "step cap"}]
     w(tmp_path / "s2_candidates.jsonl", rows)
     w(tmp_path / "posted.jsonl", [{"step": "s2", "investor": "i1"}, {"step": "s2", "investor": "i4"}])
-    assert run.reopen_unsourced(d) == ["i2", "i3"]
+    assert run.reopen_unsourced(d) == ["i2", "i3"]  # 'sourced' may have been cut short by the budget
     left = [json.loads(l) for l in open(tmp_path / "s2_candidates.jsonl")]
     assert {r["investor"] for r in left if r["type"] == "investor_done"} == {"i1", "i4"}
     assert any(r["type"] == "candidate" for r in left)  # candidates kept

@@ -227,16 +227,18 @@ def _reset_for_resume(run_dir):
 
 def reopen_unsourced(d):
     """Resume: an investor step 2 marked done without sourcing it is sourced again (user, 7 Dec):
-    reason 'budget refused', or 'sourced' with no step-2 call ever posted for it (the total budget
-    was already spent, so every call was refused). Its done line is removed from s2_candidates.jsonl;
+    reason 'budget refused' or 'sourced' (which the spent total budget could also end early). Its done line is removed from s2_candidates.jsonl;
     the file as it was is kept whole in before_resume/. Returns the investors reopened."""
     src = os.path.join(d, "s2_candidates.jsonl")
     if not os.path.exists(src):
         return []
-    posted = {r.get("investor") for r in read_jsonl(os.path.join(d, "posted.jsonl")) if r.get("step") == "s2"}
     rows = read_jsonl(src)
+    # 'sourced' is also written when the rest of an investor's calls were refused by the spent total
+    # budget, so it never proves the investor was sourced to capacity: every 'sourced' investor is
+    # sourced again (saved replies answer free; only calls never made are paid). 'step cap',
+    # '500 candidates' and 'no allowed calls' are real ends and stay done.
     reopen = {r["investor"] for r in rows if r.get("type") == "investor_done"
-              and (r.get("reason") == "budget refused" or (r.get("reason") == "sourced" and r["investor"] not in posted))}
+              and r.get("reason") in ("budget refused", "sourced")}
     if not reopen:
         return []
     arch = os.path.join(d, "before_resume", "s2_reopen_" + str(int(time.time() * 1000)))
