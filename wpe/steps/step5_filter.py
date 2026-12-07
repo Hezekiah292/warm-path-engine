@@ -63,6 +63,29 @@ class AnthropicAgent:
         return "".join(b.get("text", "") for b in msg["content"] if b.get("type") == "text")
 
 
+class FileAgent:
+    """Opus agents in the run session instead of the API (user, 7 Dec). Code writes each prompt to
+    <inbox>/<id>.prompt.txt and waits for <id>.reply.txt; the session's Opus agents (up to 20, each
+    taking the next prompt the moment it is free) write the replies. Nothing else is read from them."""
+
+    def __init__(self, inbox):
+        self.inbox = inbox
+
+    def __call__(self, prompt):
+        import uuid
+        os.makedirs(self.inbox, exist_ok=True)
+        rid = uuid.uuid4().hex
+        tmp = os.path.join(self.inbox, rid + ".prompt.tmp")
+        with open(tmp, "w") as f:
+            f.write(prompt)
+        os.replace(tmp, os.path.join(self.inbox, rid + ".prompt.txt"))  # appears whole, never half-written
+        reply = os.path.join(self.inbox, rid + ".reply.txt")
+        while not os.path.exists(reply):
+            time.sleep(1)
+        time.sleep(0.5)
+        return open(reply).read()
+
+
 BATCH_CHARS = 400_000  # about 100k tokens of candidates per Opus call
 
 

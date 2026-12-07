@@ -13,6 +13,14 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from wpe import run  # noqa: E402
+from wpe.steps.step5_filter import FileAgent  # noqa: E402
+
+
+def make_agent(root):
+    """WPE_AGENT=files: step 5's prompts go to <root>/agent_inbox for the session's Opus agents (no API)."""
+    if os.environ.get("WPE_AGENT") == "files":
+        return FileAgent(os.path.join(os.path.abspath(root), "agent_inbox"))
+    return None
 
 
 def make_ask(root):
@@ -45,10 +53,10 @@ def main(root, intake_path, investors, client, reuse_from=None):
         if reuse_from:
             n = run.seed_saved_replies(d, reuse_from)
             print(f"reused {n} saved replies from {reuse_from}", flush=True)
-        res = run.start(d, investors, answers, ask, "http")
+        res = run.start(d, investors, answers, ask, "http", agent=make_agent(root))
         while res["status"] == "bell":
             new_bell = ask(f"The bell rang: {res.get('unfinished')} investors unfinished. New bell time (ISO)?")
-            res = run.after_bell(d, ask, new_bell, "http")
+            res = run.after_bell(d, ask, new_bell, "http", agent=make_agent(root))
         json.dump(res, open(os.path.join(root, "RESULT.json"), "w"), indent=2, default=str)
     finally:
         s.close()
@@ -61,10 +69,10 @@ def resume(root, run_dir, client, bell_minutes="30", total_budget="12.50", cost_
     try:
         bell = time.time() + 60 * float(bell_minutes)
         res = run.resume_failed(run_dir, ask, bell, "http", total_budget=float(total_budget),
-                                cost_cap=float(cost_cap), reset_spend=True)
+                                cost_cap=float(cost_cap), reset_spend=True, agent=make_agent(root))
         while res["status"] == "bell":
             new_bell = ask(f"The bell rang: {res.get('unfinished')} investors unfinished. New bell time (ISO)?")
-            res = run.after_bell(run_dir, ask, new_bell, "http")
+            res = run.after_bell(run_dir, ask, new_bell, "http", agent=make_agent(root))
         json.dump(res, open(os.path.join(root, "RESULT.json"), "w"), indent=2, default=str)
     finally:
         s.close()

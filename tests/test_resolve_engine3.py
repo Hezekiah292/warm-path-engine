@@ -80,3 +80,23 @@ def test_resolver_nothing_found(tmp_path):
     from wpe.resolve import Resolver
     li, tool = Resolver(FakeCaller({}), intake(), {}, str(tmp_path / "f.jsonl")).resolve("i1", {}, "Zed Q")
     assert li is None and tool is None
+
+
+def test_file_agent_round_trip(tmp_path):
+    import glob
+    import threading
+    from wpe.steps.step5_filter import FileAgent
+    inbox = str(tmp_path / "inbox")
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("r", FileAgent(inbox)("PROMPT")))
+    t.start()
+    import time
+    for _ in range(50):
+        got = glob.glob(inbox + "/*.prompt.txt")
+        if got:
+            break
+        time.sleep(0.05)
+    assert open(got[0]).read() == "PROMPT"
+    open(got[0].replace(".prompt.txt", ".reply.txt"), "w").write('{"decisions": []}')
+    t.join(5)
+    assert out["r"] == '{"decisions": []}'
