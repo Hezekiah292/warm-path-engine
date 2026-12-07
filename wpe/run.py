@@ -237,8 +237,9 @@ def reopen_unsourced(d):
     # budget, so it never proves the investor was sourced to capacity: every 'sourced' investor is
     # sourced again (saved replies answer free; only calls never made are paid). 'step cap',
     # '500 candidates' and 'no allowed calls' are real ends and stay done.
-    reopen = {r["investor"] for r in rows if r.get("type") == "investor_done"
-              and r.get("reason") in ("budget refused", "sourced")}
+    # every investor (user, 7 Dec: "for all 50 investors any calls that were not made let them be made"):
+    # saved replies answer free, only calls never made are paid, under the fresh budget
+    reopen = {r["investor"] for r in rows if r.get("type") == "investor_done"}
     if not reopen:
         return []
     arch = os.path.join(d, "before_resume", "s2_reopen_" + str(int(time.time() * 1000)))

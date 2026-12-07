@@ -63,6 +63,16 @@ def people(output):
                     stack.append(v)
 
 
+CREDENTIALS = re.compile(r"\b(md|phd|mba|cfa|cpa|jd|msc|ms|ma|bsc|mph|dphil|frcp\w*|facc|jr|sr|ii|iii|iv|dr|prof)\b\.?", re.I)
+
+
+def clean_name(n):
+    """'Paul Kudlow, MD, PhD' -> 'Paul Kudlow': credentials and anything after a comma are not the name."""
+    n = (n or "").split(",")[0]
+    n = CREDENTIALS.sub("", n)
+    return re.sub(r"\s+", " ", n).strip()
+
+
 def norm_name(n):
     return re.sub(r"[^a-z ]", "", n.lower()).strip()
 
@@ -204,6 +214,8 @@ def endorsements(output):
     Yields (name, linkedin_or_None, record)."""
     for d in _walk_dicts(output):
         for key, kind in REC_KEYS.items():
+            if key == "recommendations" and "recommendationsReceived" in d:
+                kind = "recommendation_given"  # dev_fusion: 'recommendations' are the ones given
             recs = d.get(key)
             if not isinstance(recs, list):
                 continue
@@ -259,3 +271,39 @@ def post_tags(output):
             n = " ".join(x for x in (d.get("profileFirstName"), d.get("profileLastName")) if x)
             if n:
                 yield n, linkedin_profile(d.get("profileUrl") or d.get("hyperlink") or ""), {"tag": d}
+
+
+COLLAB_KEYS = {"publications": "publication co-author", "projects": "project contributor",
+               "honorsAndAwards": "honor / award shared", "honors": "honor / award shared",
+               "awards": "honor / award shared"}
+COLLAB_PEOPLE_KEYS = ("authors", "coAuthors", "co_authors", "contributors", "members", "teamMembers",
+                      "otherAuthors", "other_authors", "collaborators", "recipients", "coRecipients",
+                      "people", "associatedPeople")
+
+
+def collaborators(output):
+    """Publication co-authors, project contributors and the people named in an honor or award, from a full
+    profile (user, 7 Dec): straight into warm paths. An award that names no person gives no one.
+    Yields (name, linkedin_or_None, record) with the publication or project title and description."""
+    for d in _walk_dicts(output):
+        for key, kind in COLLAB_KEYS.items():
+            items = d.get(key)
+            if not isinstance(items, list):
+                continue
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                title = next((it[k] for k in ("title", "name") if isinstance(it.get(k), str)), None)
+                text = next((it[k] for k in ("description", "summary", "publisher") if isinstance(it.get(k), str)), None)
+                for pk in COLLAB_PEOPLE_KEYS:
+                    ppl = it.get(pk)
+                    if isinstance(ppl, dict):
+                        ppl = [ppl]
+                    if not isinstance(ppl, list):
+                        continue
+                    for x in ppl:
+                        n = x.strip() if isinstance(x, str) else (_name(x) if isinstance(x, dict) else None)
+                        if not n:
+                            continue
+                        li = _li(x) if isinstance(x, dict) else None
+                        yield n, li, {"kind": kind, "title": title, "text": text, "date": it.get("date") or it.get("startDate")}

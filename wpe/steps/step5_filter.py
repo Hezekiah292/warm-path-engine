@@ -37,7 +37,7 @@ For every candidate decide exactly one of: keep, drop, investment_only.
 Unknown or missing data is never a reason to drop: flag it instead.
 Candidates whose flags include "%s" are never dropped for that: if you keep them, give each
 a "position" (1 = first) in the final kept list; everyone else keeps the given order.
-Candidates with "warm_no_screen" are named endorsements/recommendations: they are kept
+Candidates with "warm_no_screen" are named recommendations, publication co-authors, project contributors or people named in a shared award: they are kept
 whatever you decide; only merge them.
 Also list groups of keys that are the same person (merge).
 Reply with JSON only:

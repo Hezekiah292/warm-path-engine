@@ -22,9 +22,9 @@ def test_reopen_sourced_without_calls_and_budget_refused(tmp_path):
             {"type": "investor_done", "investor": "i4", "reason": "step cap"}]
     w(tmp_path / "s2_candidates.jsonl", rows)
     w(tmp_path / "posted.jsonl", [{"step": "s2", "investor": "i1"}, {"step": "s2", "investor": "i4"}])
-    assert run.reopen_unsourced(d) == ["i2", "i3"]  # 'sourced' may have been cut short by the budget
+    assert run.reopen_unsourced(d) == ["i1", "i2", "i3", "i4"]  # all investors: every call not made is made
     left = [json.loads(l) for l in open(tmp_path / "s2_candidates.jsonl")]
-    assert {r["investor"] for r in left if r["type"] == "investor_done"} == {"i1", "i4"}
+    assert not [r for r in left if r["type"] == "investor_done"]
     assert any(r["type"] == "candidate" for r in left)  # candidates kept
     import glob
     assert len(open(glob.glob(d + "/before_resume/s2_reopen_*/s2_candidates.jsonl")[0]).readlines()) == 5  # nothing lost

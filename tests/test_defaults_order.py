@@ -39,8 +39,8 @@ def test_order_endorsements_activity_posts_then_industry_last():
     q = [inp["queryParams"]["q"] for _, ct, tool, inp, _ in step2_source.plan_calls(inv, a)
          if ct.startswith("industry")]
     assert q[0].startswith("site:pubmed") and q[2].startswith("site:patents.google.com")
-    apify = [inp for _, ct, tool, inp, _ in step2_source.plan_calls(inv, a) if "by-name" in (tool or "")]
-    assert apify[0]["body"]["firstName"] == "Ivy" and apify[0]["body"]["lastName"] == "Investor"
+    prof = [inp for _, ct, tool, inp, _ in step2_source.plan_calls(inv, a) if "dev_fusion" in (tool or "")]
+    assert prof[0]["body"]["profileUrls"] == ["https://www.linkedin.com/in/ivy"]  # by URL, never by name
 
 
 def test_raw_first_answers_from_the_saved_file(tmp_path):

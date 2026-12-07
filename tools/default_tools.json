@@ -1,21 +1,16 @@
 {
- "_note": "DEFAULT tools offered at intake (6 Dec 2026). Only tools that worked in the tool tests, paid only (no $0 tools). Removed: Substack (404), Bluesky (0 names), the 3 review tools (empty), Facebook/TikTok/Threads/Reddit (untested). Endorsements are not taken (user, 6 Dec): only recommendations received and given, with exact text. LinkedIn resolution (user, 7 Dec): anyapi /linkedin.search_profiles replaced by apify harvestapi name search (name + company, then name only). Removed (user, 7 Dec): X posts and Instagram user/tagged posts; they need the investor's X or Instagram handle, which only 1 of 50 Meridius investors has. LinkedIn resolution (user, 7 Dec, later): engine3's tools replace harvestapi: Sales Navigator, Apollo (domain known), outbound.dev, fuseai; every found link checked with everyinfra person_profile.",
+ "_note": "DEFAULT tools offered at intake (6 Dec 2026). Only tools that worked in the tool tests, paid only (no $0 tools). Removed: Substack (404), Bluesky (0 names), the 3 review tools (empty), Facebook/TikTok/Threads/Reddit (untested). Endorsements are not taken (user, 6 Dec): only recommendations received and given, with exact text. LinkedIn resolution (user, 7 Dec): anyapi /linkedin.search_profiles replaced by apify harvestapi name search (name + company, then name only). Removed (user, 7 Dec): X posts and Instagram user/tagged posts; they need the investor's X or Instagram handle, which only 1 of 50 Meridius investors has. LinkedIn resolution (user, 7 Dec, later): engine3's tools replace harvestapi: Sales Navigator, Apollo (domain known), outbound.dev, fuseai; every found link checked with everyinfra person_profile. Investor profile (user, 7 Dec): pulled by the investor's LinkedIn URL with apify dev_fusion profile scraper, not searched by name.",
  "linkedin_recommendations": [
   {
    "provider": "apify",
-   "endpoint": "/harvestapi/linkedin-profile-search-by-name",
-   "price": 0.008,
-   "what": "full profile: recommendations received and given, exact text + the other person's name and link; positions; kept only if its link is the investor's own",
+   "endpoint": "/dev_fusion/linkedin-profile-scraper",
+   "price": 0.01,
+   "what": "full profile by the investor's own LinkedIn URL (user, 7 Dec: never by name when the URL is known): recommendations received and given with exact text, publications (co-authors), projects (contributors), positions",
    "input": {
     "body": {
-     "profileScraperMode": "Full",
-     "firstName": "{first}",
-     "lastName": "{last}",
-     "currentCompanies": [
-      "{firm}"
-     ],
-     "strictSearch": true,
-     "maxItems": 1
+     "profileUrls": [
+      "{linkedin}"
+     ]
     }
    }
   }

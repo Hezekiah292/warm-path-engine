@@ -15,7 +15,7 @@ import os
 import threading
 import time
 
-from ..extract import (comment_reply_url, comments_of, endorsements, linkedin_profile, norm_name, own_profile,
+from ..extract import (clean_name, collaborators, comment_reply_url, comments_of, endorsements, linkedin_profile, norm_name, own_profile,
                        people, positions, post_urls)
 from ..io import append_jsonl
 from .stepb2_raw import cue_names
@@ -53,7 +53,7 @@ def fill_input(spec, ctx):
 
 def fill_ctx(inv, **extra):
     """Investor fields a tool input may use, plus first/last name."""
-    parts = (inv.get("name") or "").split()
+    parts = clean_name(inv.get("name") or "").split()
     li = linkedin_profile(inv.get("linkedin") or "")
     if li:  # the investor's own link, always in one standard form (https://www.linkedin.com/in/...)
         inv = dict(inv, linkedin=li)
@@ -157,7 +157,7 @@ def is_investor(name, li, inv):
     mine = linkedin_profile(inv.get("linkedin") or "")
     if li and mine:
         return linkedin_profile(li) == mine
-    return bool(name) and norm_name(name) == norm_name(inv.get("name", ""))
+    return bool(name) and norm_name(name) == norm_name(clean_name(inv.get("name", "")))
 
 
 def last_posts(output, n=ACTIVITY_POSTS):
@@ -204,6 +204,7 @@ class InvestorState:
     def __init__(self, inv):
         self.inv = inv
         self.names = set()
+        self.definite = set()  # definite warm paths with a LinkedIn link (recommendation, co-author, contributor, award)
         self.dry = {}
         self.stopped_types = set()
         self.pending = 0
@@ -289,6 +290,12 @@ def run(ctx):
         if warm:
             row["warm_no_screen"] = True
         append_jsonl(out, row)
+        if warm and linkedin_profile(li):
+            with st.lock:
+                st.definite.add(n)
+                full = len(st.definite) >= a["warm_paths_per_target"]
+            if full:  # user, 7 Dec: enough definite warm paths with a LinkedIn link: no new calls for them
+                finish(st, f"{a['warm_paths_per_target']} definite warm paths")
         return is_new
 
     def chained(st, ctype, tool, inp, reply, raw_key):
@@ -396,6 +403,12 @@ def run(ctx):
             for name, li, rec in endorsements(output):
                 warm_names.add(norm_name(name))
                 new += emit(st, name, li, "linkedin_recommendations", tool, raw_key, rec, warm=True)
+            # publication co-authors and project contributors: worked together (user, 7 Dec)
+            for name, li, rec in collaborators(output):
+                if norm_name(name) == norm_name(clean_name(st.inv.get("name", ""))):
+                    continue
+                warm_names.add(norm_name(name))
+                new += emit(st, name, li, "linkedin_coauthors", tool, raw_key, rec, warm=True)  # straight to warm paths
         if reply is not None:
             for name, li, src in people(output):
                 if norm_name(name) in warm_names:
