@@ -138,7 +138,7 @@ class MonidClient:
         self._blk_lock = threading.Lock()
 
     def _endpoint_of(self, fn, args):
-        if fn == self.t.post and args:
+        if fn == getattr(self.t, "post", None) and args:
             return args[0]
         return None  # a poll has no endpoint: never held by another endpoint's 429
 

@@ -67,7 +67,7 @@ def main(out, mode="B", bell_in=900, resume_after=None):
             "seals_broken": RawStore(d).verify_all(),
         }
     rep["errors_final"] = read_jsonl(os.path.join(rd, "errors.jsonl"))
-    rep["delivery"] = {k: {"warm_paths": v["warm_paths"], "investment_only": v["investment_only"], "dir": v["dir"]}
+    rep["delivery"] = {k: {"warm_paths": v["warm_paths"], "investment_only": v["investment_only"], "extras": v.get("extras", 0), "dir": v["dir"]}
                        for k, v in res.get("delivery", {}).get("files", {}).items()}
     rep["run_dir"] = rd
     json.dump(rep, open(os.path.join(out, "report.json"), "w"), indent=2)
