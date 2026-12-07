@@ -489,6 +489,7 @@ def run(ctx):
     for inv in ctx.upstream("s1_investors.jsonl"):
         ctx.check_code()
         if inv["id"] in finished:  # resume: already sourced A to Z
+            ctx.ledger.register_investor(inv["id"], a["cost_cap"])
             continue
         st = states[inv["id"]] = InvestorState(inv)
         ctx.ledger.open_investor(inv["id"], a["cost_cap"])

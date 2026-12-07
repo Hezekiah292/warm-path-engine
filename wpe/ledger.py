@@ -157,6 +157,13 @@ class Ledger:
             self.spent.setdefault(inv, {})
             self.running.add(inv)
 
+    def register_investor(self, inv, cap):
+        """Resume: an investor already past step 2 is known to the ledger (cap and spend) without being
+        marked running, so later steps can still reserve spend for it."""
+        with self.lock:
+            self.caps.setdefault(inv, float(cap))
+            self.spent.setdefault(inv, {})
+
     def seed_spent(self, rows):
         """Resume: money already spent in this run still counts."""
         with self.lock:

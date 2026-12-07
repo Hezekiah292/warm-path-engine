@@ -98,6 +98,11 @@ def drive(run_dir, ans, ask, transport_spec, agent, workers, poll):
                             ans.get("overspend_ok", 0.0))  # $0 = hard stop at the signed budget
         for d in dirs:
             ledger.seed_spent(read_jsonl(os.path.join(d, "spend.jsonl")))
+            s1 = os.path.join(d, "s1_investors.jsonl")
+            if os.path.exists(s1):  # resume: every investor is known before any step makes a call
+                for inv in read_jsonl(s1):
+                    if inv.get("id"):
+                        ledger.register_investor(inv["id"], ans["cost_cap"])
         ctx = mp.get_context("spawn")
         procs = {st: _spawn(ctx, st, ans, ledger, frozen, transport_spec, agent, workers) for st in steps}
         asked_low, asked_code, last_code = False, set(), 0.0

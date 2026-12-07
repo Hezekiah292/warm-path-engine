@@ -146,6 +146,7 @@ def run(ctx):
     for inv in ctx.upstream("s1_investors.jsonl"):
         ctx.check_code()
         if inv["id"] in finished:
+            ctx.ledger.register_investor(inv["id"], a["cost_cap"])
             continue
         ctx.ledger.open_investor(inv["id"], a["cost_cap"])
         prof = idx.profiles.get(linkedin_profile(inv.get("linkedin") or ""))
