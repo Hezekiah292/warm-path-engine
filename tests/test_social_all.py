@@ -56,3 +56,48 @@ def test_non_social_still_skips_4d():
     for cats in (("linkedin_recommendations",), ("web",), ("industry",), ("fundable_deal",)):
         p = person(*cats)
         assert not needs_deeper(dict(p, tier=classify(p, INV, set())[0]))
+
+
+# ---- only social-only people go to 4d; code matches the same person across sources first ----
+from wpe.steps.step4d_social import match_people, merge  # noqa: E402
+
+
+def rp(key, name, li, tier, *ev):
+    return {"key": key, "name": name, "linkedin": li, "tier": tier, "flags": [],
+            "evidence": [{"category": c, "record": r} for c, r in ev]}
+
+
+def test_social_plus_recommendation_skips_4d():
+    p = person("linkedin_comments", "linkedin_post_comments", "linkedin_recommendations")
+    assert not needs_deeper(dict(p, tier=classify(p, INV, set())[0]))
+
+
+def test_social_plus_web_or_coauthor_skips_4d():
+    for other in ("web", "industry"):
+        p = person("instagram_tags_by_investor", "instagram_tagged_by_person", other)
+        assert not needs_deeper(dict(p, tier=1))
+
+
+def test_social_only_goes_to_4d():
+    p = person("linkedin_comments", "linkedin_post_comments")
+    assert needs_deeper(dict(p, tier=classify(p, INV, set())[0]))
+
+
+def test_same_person_matched_by_url_then_name_then_handle():
+    a = rp("https://www.linkedin.com/in/aniqrahman", "Aniq Rahman", "https://www.linkedin.com/in/aniqrahman", 1,
+           ("linkedin_post_comments", {"comment": "thanks", "actor": {"name": "Aniq Rahman",
+                                                                     "profileHandle": "aniqrahman"}}))
+    b = rp("name:aniq rahman", "Aniq Rahman", None, 6, ("web", {"text": "Aniq Rahman spoke at"}))  # full name
+    c = rp("name:aniq", "Aniq", None, 6, ("instagram_tagged_by_person",
+                                         {"name": "Aniq", "username": "aniqrahman"}))  # handle
+    d = rp("name:aniq r", "Aniq R", None, 6, ("x_mentions_by_investor",
+                                             {"name": "Aniq R", "profileHandle": "aniqrahman"}))  # handle
+    e = rp("https://www.linkedin.com/in/other", "Other Person", "https://www.linkedin.com/in/other", 1,
+           ("linkedin_comments", {}))
+    groups = match_people([a, b, c, d, e])
+    assert sorted(len(g) for g in groups) == [1, 4]
+    m = merge(next(g for g in groups if len(g) == 4))
+    assert m["key"] == a["key"] and m["tier"] == 1
+    assert {x["category"] for x in m["evidence"]} == {"linkedin_post_comments", "web", "instagram_tagged_by_person",
+                                                      "x_mentions_by_investor"}
+    assert not needs_deeper(m)  # merged: also found via web -> skips 4d, social evidence kept attached

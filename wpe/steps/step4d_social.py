@@ -1,8 +1,9 @@
-"""Step 4d (Part A): go deeper on social-media two-way warm paths only, the last workflow
-before the final step. Code only, its own process and its own tools ("social_deeper").
+"""Step 4d (Part A): go deeper on social-only warm paths, the last workflow before the final
+step. Code only, its own process and its own tools ("social_deeper").
 
-For every person step 3 confirmed two-way on social media (tier 1 with social evidence), all
-calls are sent at once (up to the 600 in flight):
+First, per investor, code matches the same person across all sources (LinkedIn link, then full
+name, then any other unique field) and merges their evidence. Then only social-only people go
+deeper; anyone also found another way skips 4d. For them all calls are sent at once:
   - the person's own comments on other people's posts  -> how often they comment on the investor
   - the person's own reactions                            -> how often they react to the investor
   - the replies under every comment thread both appear in -> the exact words both ways
@@ -26,8 +27,84 @@ REPLIES = "linkedin_replies"
 
 
 def needs_deeper(p):
+    """Only social-only people go deeper: every piece of their evidence is a social interaction
+    (any platform). Anyone also found another way (recommendation, co-author, podcast, web, ...)
+    skips 4d; their social evidence stays attached for the final step."""
     cats = {e.get("category") for e in p.get("evidence", []) if isinstance(e, dict)}
-    return p.get("tier") == 1 and bool(cats & ALL_SOCIAL)  # every social, every platform
+    return bool(cats) and cats <= ALL_SOCIAL
+
+
+ID_KEYS = ("profileId", "profile_id", "urn", "member_urn", "entityUrn", "publicIdentifier", "username",
+           "handle", "profileHandle", "email")
+
+
+def _ids(p):
+    """Unique fields the data has for this person: LinkedIn link, profile id / urn, handles, email."""
+    out = set()
+    li = linkedin_profile(p.get("linkedin") or "")
+    if li:
+        out.add("li:" + li)
+    for e in p.get("evidence", []):
+        stack = [e.get("record") if isinstance(e, dict) else None]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, dict):
+                n = x.get("name") or " ".join(v for v in (x.get("profileFirstName"), x.get("profileLastName")) if v)
+                if isinstance(n, str) and norm_name(n) == norm_name(p["name"]):  # fields of this person only
+                    for k in ID_KEYS:
+                        v = x.get(k)
+                        if isinstance(v, str) and len(v) >= 3:
+                            out.add(f"id:{v.strip().lower().lstrip('@')}")
+                    l2 = linkedin_profile(x.get("linkedinUrl") or x.get("profileUrl") or x.get("url") or "")
+                    if l2:
+                        out.add("li:" + l2)
+                stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
+            elif isinstance(x, list):
+                stack.extend(x)
+    return out
+
+
+def match_people(people):
+    """Code matches the same person across all sources: LinkedIn link first, then full name,
+    then any other unique field. Returns groups (lists of people), first in rank order leads."""
+    parent = list(range(len(people)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    seen = {}
+    for i, p in enumerate(people):
+        keys = set(_ids(p))
+        n = norm_name(p["name"])
+        if len(n.split()) >= 2:  # a full name, not a single word
+            keys.add("name:" + n)
+        for k in keys:
+            if k in seen:
+                a, b = find(seen[k]), find(i)
+                if a != b:
+                    parent[max(a, b)] = min(a, b)
+            else:
+                seen[k] = i
+    groups = {}
+    for i in range(len(people)):
+        groups.setdefault(find(i), []).append(people[i])
+    return [groups[k] for k in sorted(groups)]
+
+
+def merge(group):
+    head = dict(group[0])
+    for o in group[1:]:
+        head["evidence"] = head["evidence"] + [e for e in o["evidence"] if e not in head["evidence"]]
+        head["tier"] = min(head["tier"], o["tier"])
+        head["linkedin"] = head.get("linkedin") or o.get("linkedin")
+        head["flags"] = list(dict.fromkeys(list(head.get("flags", [])) + list(o.get("flags", []))))
+        head.setdefault("merged_from", []).append(o["name"])
+    if len(group) > 1:
+        head["merged_keys"] = [o["key"] for o in group[1:]]
+    return head
 
 
 def _strings(x):
@@ -169,25 +246,34 @@ def run(ctx):
             pending[inv_id].discard(fut)
         release(inv_id)
 
+    latest = {}  # investor -> key -> latest ranked person
     for item in ctx.upstream("s4_ranked.jsonl"):
         ctx.check_code()
         inv_id = item["investor"]
         if item["type"] == "ranked_person":
-            if needs_deeper(item) and tools and not ctx.ledger.bell_rang():
-                fut = pool.submit(deeper, inv_id, item)
-                fut.person = item
+            latest.setdefault(inv_id, {})[item["key"]] = item
+            continue
+        if item["type"] != "investor_ranked":
+            append_jsonl(out, item)
+            continue
+        # the investor's full list: match the same person across sources, merge, then decide
+        people = [latest.get(inv_id, {})[k] for k in item["order"] if k in latest.get(inv_id, {})]
+        latest.pop(inv_id, None)
+        merged = [merge(g) for g in match_people(people)]
+        order = [p["key"] for p in merged]
+        with lock:
+            held[inv_id] = dict(item, order=order)
+            pending.setdefault(inv_id, set())
+        for p in merged:
+            if needs_deeper(p) and tools and not ctx.ledger.bell_rang():
+                fut = pool.submit(deeper, inv_id, p)  # every social-only person of the investor at once
+                fut.person = p
                 with lock:
-                    pending.setdefault(inv_id, set()).add(fut)
+                    pending[inv_id].add(fut)
                 fut.add_done_callback(lambda f, i=inv_id: done_one(i, f))
             else:
-                append_jsonl(out, item)
-            continue
-        if item["type"] == "investor_ranked":
-            with lock:
-                held[inv_id] = item
-            release(inv_id)
-            continue
-        append_jsonl(out, item)
+                append_jsonl(out, dict(p, type="ranked_person"))
+        release(inv_id)
     pool.shutdown(wait=True)
     for inv_id in list(held):
         release(inv_id)
