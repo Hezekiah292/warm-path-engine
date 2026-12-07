@@ -94,7 +94,8 @@ def drive(run_dir, ans, ask, transport_spec, agent, workers, poll):
     mgr = LedgerManager()
     mgr.start()
     try:
-        ledger = mgr.Ledger(CALLING, LAST_CALLING, ans["total_budget"], ans["bell_time"], approvals.secret)
+        ledger = mgr.Ledger(CALLING, LAST_CALLING, ans["total_budget"], ans["bell_time"], approvals.secret,
+                            ans.get("overspend_ok", 0.0))  # $0 = hard stop at the signed budget
         for d in dirs:
             ledger.seed_spent(read_jsonl(os.path.join(d, "spend.jsonl")))
         ctx = mp.get_context("spawn")
@@ -217,3 +218,58 @@ def _reset_for_resume(run_dir):
         p = os.path.join(run_dir, n)
         if os.path.exists(p):
             shutil.move(p, arch)
+
+
+def seed_saved_replies(new_dir, prior_dir):
+    """A re-run reuses an earlier run's saved replies: each sealed reply (seal checked) is copied into the
+    new run's raw store, so the same call is answered free and never paid again. Part B's are copied too."""
+    from .rawstore import RawStore
+    n = 0
+    for sub in ("", "B"):
+        src_root = os.path.join(prior_dir, sub) if sub else prior_dir
+        if not os.path.exists(os.path.join(src_root, "raw_manifest.jsonl")):
+            continue
+        dst_root = os.path.join(new_dir, sub) if sub else new_dir
+        os.makedirs(dst_root, exist_ok=True)
+        src, dst = RawStore(src_root), RawStore(dst_root)
+        for e in read_jsonl(src.manifest):
+            if dst.get(e["key"]) is not None:
+                continue
+            data = src.get(e["key"])  # raises if the seal is broken: never reuse a changed reply
+            dst.put(e["key"], data, dict(e.get("meta") or {}, reused_from=src_root))
+            n += 1
+    return n
+
+
+def resume_failed(run_dir, ask, new_bell, transport_spec="http", agent=None, workers=600, poll=0.02,
+                  total_budget=None, cost_cap=None, reset_spend=True):
+    """Continue a run that failed or stopped, in the same folder: every saved reply and finished step is
+    kept (a saved call is answered free, never paid again); only the calls still missing are made.
+    reset_spend: the spend starts again from $0 with a fresh total budget and per-investor cap (the earlier
+    spend is archived, not deleted)."""
+    from .caller import drain_open
+    with open(os.path.join(run_dir, "intake.json")) as f:
+        ans = json.load(f)
+    ans["bell_time"] = step1_intake._parse_time(new_bell)
+    if total_budget is not None:
+        ans["total_budget"] = float(total_budget)
+    if cost_cap is not None:
+        ans["cost_cap"] = float(cost_cap)
+    for _, d in ans["parts"]:
+        drain_open(d, transport_spec)  # calls posted before the stop are finished and saved first
+        _reset_for_resume(d)
+        arch = os.path.join(d, "before_resume", "failed_" + str(int(time.time() * 1000)))
+        os.makedirs(arch, exist_ok=True)
+        moves = ["errors.jsonl", "call_errors.jsonl", "dropped_at_bell.jsonl"]
+        if reset_spend:
+            moves.append("spend.jsonl")
+        for n in moves:
+            pth = os.path.join(d, n)
+            if os.path.exists(pth):
+                shutil.move(pth, os.path.join(arch, n))
+        with open(os.path.join(d, "intake.json"), "w") as f:
+            json.dump(ans, f)
+    with open(os.path.join(run_dir, "resumes.jsonl"), "a") as f:
+        f.write(json.dumps({"t": time.time(), "reset_spend": reset_spend, "total_budget": ans["total_budget"],
+                            "cost_cap": ans["cost_cap"]}) + "\n")
+    return drive(run_dir, ans, ask, transport_spec, agent, workers, poll)

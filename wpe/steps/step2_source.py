@@ -468,7 +468,9 @@ def run(ctx):
                 if reply is None and not ctx.ledger.bell_rang():
                     snap = ctx.ledger.snapshot()
                     spent = snap["spent"].get(inv_id, {}).get(STEP, 0.0)
-                    if spent + price > 0.8 * snap["caps"][inv_id] + 1e-12:
+                    # real spend only: estimates still held by other calls in flight are not spend
+                    real = spent - min(ctx.ledger.reserved_in_flight(inv_id), spent)
+                    if real + ctx.ledger.estimate(tool, inp) > 0.8 * snap["caps"][inv_id] + 1e-12:
                         finish(st, "step cap")
                 handle(st, ctype, tool, inp, reply, call_key(tool, inp))
             finally:

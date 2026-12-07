@@ -13,6 +13,7 @@ Then counts per direction, dates and the exact exchanges are attached as one evi
 import json
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from ..extract import comment_reply_url, comments_of, linkedin_profile, norm_name
@@ -184,6 +185,9 @@ def run(ctx):
     tools = tools_for(DEEPER, a)
     replies = [t for t in tools_for(REPLIES, a)]
     pool = ThreadPoolExecutor(max_workers=ctx.workers)
+    # the calls get their own pool: a person's lookup waits on its calls, so sharing one pool
+    # deadlocks once every worker holds a person whose calls are still queued
+    calls_pool = ThreadPoolExecutor(max_workers=ctx.workers)
     lock = threading.Lock()
     pending = {}   # investor -> futures still running
     held = {}      # investor -> investor_ranked item waiting for its people
@@ -205,7 +209,7 @@ def run(ctx):
                     if inp is not None:
                         calls.append(("thread", spec, inp))
         # every call for this person at once
-        futs = [(kind, spec, inp, pool.submit(ctx.caller.call, inv_id, spec["tool"], inp, spec["price"]))
+        futs = [(kind, spec, inp, calls_pool.submit(ctx.caller.call, inv_id, spec["tool"], inp, spec["price"]))
                 for kind, spec, inp in calls]
         found = []
         for kind, spec, inp, f in futs:
@@ -243,10 +247,13 @@ def run(ctx):
             p = dict(fut.person, flags=list(fut.person.get("flags", [])) + [f"social deeper failed: {e!r}"])
         append_jsonl(out, dict(p, type="ranked_person"))
         with lock:
-            pending[inv_id].discard(fut)
+            pending.get(inv_id, set()).discard(fut)
         release(inv_id)
 
+    # user rule: 4d starts only once EVERY investor has finished steps 2-4 (step 4 is done for all);
+    # then it runs for everyone at once
     latest = {}  # investor -> key -> latest ranked person
+    ready = []   # (investor, its investor_ranked item, its people), held until step 4 is done for all
     for item in ctx.upstream("s4_ranked.jsonl"):
         ctx.check_code()
         inv_id = item["investor"]
@@ -256,24 +263,34 @@ def run(ctx):
         if item["type"] != "investor_ranked":
             append_jsonl(out, item)
             continue
-        # the investor's full list: match the same person across sources, merge, then decide
         people = [latest.get(inv_id, {})[k] for k in item["order"] if k in latest.get(inv_id, {})]
         latest.pop(inv_id, None)
+        ready.append((inv_id, item, people))
+    with open(os.path.join(ctx.run_dir, "sd_start.json"), "w") as f:  # every investor reached 4d first
+        json.dump({"t": time.time(), "investors": [i for i, _, _ in ready]}, f)
+    for inv_id, item, people in ready:
+        # the investor's full list: match the same person across sources, merge, then decide
         merged = [merge(g) for g in match_people(people)]
         order = [p["key"] for p in merged]
         with lock:
             held[inv_id] = dict(item, order=order)
             pending.setdefault(inv_id, set())
+        futs = []
         for p in merged:
             if needs_deeper(p) and tools and not ctx.ledger.bell_rang():
                 fut = pool.submit(deeper, inv_id, p)  # every social-only person of the investor at once
                 fut.person = p
-                with lock:
-                    pending[inv_id].add(fut)
-                fut.add_done_callback(lambda f, i=inv_id: done_one(i, f))
+                futs.append(fut)
             else:
                 append_jsonl(out, dict(p, type="ranked_person"))
+        # every future is booked before any callback can release the investor (a first lookup that
+        # finished before the rest were queued used to clear the investor's bookkeeping: KeyError)
+        with lock:
+            pending[inv_id] |= set(futs)
+        for fut in futs:
+            fut.add_done_callback(lambda f, i=inv_id: done_one(i, f))
         release(inv_id)
     pool.shutdown(wait=True)
+    calls_pool.shutdown(wait=True)
     for inv_id in list(held):
         release(inv_id)

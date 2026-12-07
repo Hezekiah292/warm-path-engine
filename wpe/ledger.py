@@ -14,11 +14,39 @@ from multiprocessing.managers import BaseManager
 
 MAX_IN_FLIGHT = 600
 STEP_SHARE = 0.80
+# Spend guard, copied from the investor engine (engine3/guard.py): listed prices are never trusted.
+# Before a call, reserve an ESTIMATE = the highest real charge seen for that endpoint, else a high first
+# guess (times the rows asked for, for tools that may bill per row/result). After the reply the real
+# charge is booked and that endpoint's estimate raised to it.
+OVERSPEND_OK = 5.0
+FIRST_ESTIMATE = {"anyapi": 0.07, "fundable": 0.06, "everyinfra": 0.001, "outbound.dev": 0.002, "fuseai": 0.002}
+UNKNOWN_ESTIMATE = 0.10
+ROW_FIELDS = ("limit", "maxItems", "page_size", "count", "max_results")
+
+
+def rows_asked(inp):
+    for part in ("body", "queryParams"):
+        d = (inp or {}).get(part) or {}
+        for f in ROW_FIELDS:
+            v = d.get(f)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 1:
+                return int(v)
+    return 1
+
+
+def first_estimate(tool, inp):
+    provider = tool.split(":", 1)[0]
+    base = FIRST_ESTIMATE.get(provider, UNKNOWN_ESTIMATE)
+    return base * rows_asked(inp)
 
 
 class Ledger:
-    def __init__(self, calling_steps, last_calling_step, total_budget, bell_ts, approval_secret=b""):
+    def __init__(self, calling_steps, last_calling_step, total_budget, bell_ts, approval_secret=b"",
+                 overspend_ok=0.0):
         self.lock = threading.RLock()
+        self.overspend_ok = float(overspend_ok)  # total budget may be passed by at most this ($0 = hard stop)
+        self.est_ep = {}  # tool -> highest real charge seen
+        self.reserved = {}  # investor -> estimates of calls in flight (not yet replaced by real charges)
         self._secret = approval_secret
         self.approved = set()
         self.calling_steps = list(calling_steps)
@@ -139,10 +167,27 @@ class Ledger:
     def _total_spent(self):
         return sum(sum(v.values()) for v in self.spent.values())
 
+    # ---- spend guard (estimates, never listed prices) ----
+    def estimate(self, tool, inp=None):
+        with self.lock:
+            if tool in self.est_ep:
+                return self.est_ep[tool]
+            return first_estimate(tool, inp)
+
+    def record_charge(self, tool, charge):
+        """Raise this endpoint's estimate to the real charge seen."""
+        with self.lock:
+            if charge and charge > 0:
+                self.est_ep[tool] = max(self.est_ep.get(tool, 0.0), float(charge))
+
     def reserve(self, inv, step, amount):
+        """spent (real charges) + reserved (estimates in flight) + this estimate must fit the total budget
+        (+ the overspend allowance) and the investor's cap."""
         with self.lock:
             amount = float(amount)
-            if self._total_spent() + amount > self.total_budget + 1e-12:
+            if self._total_spent() >= self.total_budget:
+                return False
+            if self._total_spent() + amount > self.total_budget + self.overspend_ok + 1e-12:
                 return False
             inv_spent = sum(self.spent[inv].values())
             if inv_spent + amount > self.caps[inv] + 1e-12:
@@ -151,12 +196,23 @@ class Ledger:
                 if self.spent[inv].get(step, 0.0) + amount > STEP_SHARE * self.caps[inv] + 1e-12:
                     return False
             self.spent[inv][step] = self.spent[inv].get(step, 0.0) + amount
+            self.reserved[inv] = self.reserved.get(inv, 0.0) + amount
             return True
+
+    def reserved_in_flight(self, inv=None):
+        """Estimates still held by calls in flight (for one investor, or in total)."""
+        with self.lock:
+            if inv is not None:
+                return max(self.reserved.get(inv, 0.0), 0.0)
+            return max(sum(self.reserved.values()), 0.0)
 
     def settle(self, inv, step, reserved, actual):
         """Replace a reservation with the actual charge (0 for a cache hit)."""
         with self.lock:
             self.spent[inv][step] = self.spent[inv].get(step, 0.0) - float(reserved) + float(actual)
+            self.reserved[inv] = self.reserved.get(inv, 0.0) - float(reserved)
+            if abs(self.reserved[inv]) < 1e-12:
+                self.reserved[inv] = 0.0
 
     def finish_investor(self, inv):
         with self.lock:

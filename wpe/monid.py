@@ -21,6 +21,26 @@ def split_tool(tool):
     return provider, endpoint
 
 
+def charge_of(rec):
+    """The real charge of a reply (as the investor engine): cost.value, else price.amount * billedUnits;
+    0 for a refused or non-200 reply; None when the reply says nothing (the caller then keeps its estimate)."""
+    rec = rec or {}
+    cost = rec.get("cost")
+    if isinstance(cost, dict) and cost.get("value") is not None:
+        return float(cost["value"])
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+        return float(cost)
+    if rec.get("status") == "REFUSED":
+        return 0.0
+    http = (rec.get("providerResponse") or {}).get("httpStatus")
+    if http not in (None, 200):
+        return 0.0
+    amt = ((rec.get("price") or {}).get("amount") or {}).get("value")
+    if amt is not None:
+        return float(amt) * float(rec.get("billedUnits") or 1)
+    return None
+
+
 def reply_cost(reply, default):
     c = (reply or {}).get("cost", default)
     if isinstance(c, dict):

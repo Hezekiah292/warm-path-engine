@@ -86,9 +86,18 @@ class Caller:
             self.ledger.unclaim(key)
 
     def _call_claimed(self, key, investor, tool, inp, price):
+        # the listed price is never used for spend: reserve the estimate (highest real charge seen)
         for attempt in range(EMPTY_TRIES):
-            if not self.ledger.reserve(investor, self.step, price):
-                return None  # cap or budget reached
+            while True:
+                price = self.ledger.estimate(tool, inp)
+                if self.ledger.reserve(investor, self.step, price):
+                    break
+                # refused only because estimates are still held by calls in flight: wait for their real
+                # charges, then ask again; refused on real spend alone: cap or budget reached
+                if self.ledger.bell_rang() or (self.ledger.reserved_in_flight(investor) <= 0
+                                               and self.ledger.reserved_in_flight() <= 0):
+                    return None
+                time.sleep(0.01)
             charged = False
             ticket = self.ledger.request(self.step)
             try:
@@ -121,7 +130,10 @@ class Caller:
                     self.ledger.release(self.step)
                 if reply is None:
                     return None
-                cost = monid.reply_cost(reply, price)
+                cost = monid.charge_of(reply)
+                if cost is None:  # the reply gives no charge: keep the (high) estimate booked
+                    cost = price
+                self.ledger.record_charge(tool, cost)
                 self.ledger.settle(investor, self.step, price, cost)
                 charged = True
                 append_jsonl(os.path.join(self.run_dir, "spend.jsonl"),
@@ -185,7 +197,8 @@ class Caller:
             reply, raw = self.poll(p["run_id"], p["key"], p["investor"], p["tool"])
             if reply is None:
                 continue
-            cost = monid.reply_cost(reply, 0.0)  # a recovered reply's charge counts like any other
+            cost = monid.charge_of(reply) or 0.0  # a recovered reply's charge counts like any other
+            self.ledger.record_charge(p["tool"], cost)
             row = {"investor": p["investor"], "step": self.step, "cost": cost, "run_id": p["run_id"], "resumed": True}
             append_jsonl(os.path.join(self.run_dir, "spend.jsonl"), row)
             self.ledger.seed_spent([row])
