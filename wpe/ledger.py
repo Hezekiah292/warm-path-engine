@@ -206,6 +206,12 @@ class Ledger:
             self.reserved[inv] = self.reserved.get(inv, 0.0) + amount
             return True
 
+    def total_refuses(self, amount):
+        """True when the run's total budget (not the investor's cap) refuses a call of this estimate."""
+        with self.lock:
+            t = self._total_spent()
+            return t >= self.total_budget or t + float(amount) > self.total_budget + self.overspend_ok + 1e-12
+
     def reserved_in_flight(self, inv=None):
         """Estimates still held by calls in flight (for one investor, or in total)."""
         with self.lock:

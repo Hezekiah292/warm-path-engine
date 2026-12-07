@@ -225,6 +225,34 @@ def _reset_for_resume(run_dir):
             shutil.move(p, arch)
 
 
+def reopen_unsourced(d):
+    """Resume: an investor step 2 marked done without sourcing it is sourced again (user, 7 Dec):
+    reason 'budget refused', or 'sourced' with no step-2 call ever posted for it (the total budget
+    was already spent, so every call was refused). Its done line is removed from s2_candidates.jsonl;
+    the file as it was is kept whole in before_resume/. Returns the investors reopened."""
+    src = os.path.join(d, "s2_candidates.jsonl")
+    if not os.path.exists(src):
+        return []
+    posted = {r.get("investor") for r in read_jsonl(os.path.join(d, "posted.jsonl")) if r.get("step") == "s2"}
+    rows = read_jsonl(src)
+    reopen = {r["investor"] for r in rows if r.get("type") == "investor_done"
+              and (r.get("reason") == "budget refused" or (r.get("reason") == "sourced" and r["investor"] not in posted))}
+    if not reopen:
+        return []
+    arch = os.path.join(d, "before_resume", "s2_reopen_" + str(int(time.time() * 1000)))
+    os.makedirs(arch, exist_ok=True)
+    shutil.copy(src, arch)
+    tmp = src + ".tmp"
+    with open(tmp, "w") as f:
+        for r in rows:
+            if not (r.get("type") == "investor_done" and r["investor"] in reopen):
+                f.write(json.dumps(r) + "\n")
+    os.replace(tmp, src)
+    with open(os.path.join(d, "reopened.jsonl"), "a") as f:
+        f.write(json.dumps({"t": time.time(), "investors": sorted(reopen)}) + "\n")
+    return sorted(reopen)
+
+
 def seed_saved_replies(new_dir, prior_dir):
     """A re-run reuses an earlier run's saved replies: each sealed reply (seal checked) is copied into the
     new run's raw store, so the same call is answered free and never paid again. Part B's are copied too."""
@@ -263,6 +291,7 @@ def resume_failed(run_dir, ask, new_bell, transport_spec="http", agent=None, wor
     for _, d in ans["parts"]:
         drain_open(d, transport_spec)  # calls posted before the stop are finished and saved first
         _reset_for_resume(d)
+        reopen_unsourced(d)  # investors step 2 never sourced (budget already spent) are sourced again
         arch = os.path.join(d, "before_resume", "failed_" + str(int(time.time() * 1000)))
         os.makedirs(arch, exist_ok=True)
         moves = ["errors.jsonl", "call_errors.jsonl", "dropped_at_bell.jsonl"]

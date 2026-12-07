@@ -465,7 +465,9 @@ def run(ctx):
                     handle(st, ctype, "saved-raw", inp, got[0], got[1])
                     continue
                 reply = ctx.caller.call(inv_id, tool, inp, price)
-                if reply is None and not ctx.ledger.bell_rang():
+                if reply is None and not ctx.ledger.bell_rang() and ctx.ledger.total_refuses(ctx.ledger.estimate(tool, inp)):
+                    finish(st, "budget refused")  # not sourced: a resume sources this investor again
+                elif reply is None and not ctx.ledger.bell_rang():
                     snap = ctx.ledger.snapshot()
                     spent = snap["spent"].get(inv_id, {}).get(STEP, 0.0)
                     # real spend only: estimates still held by other calls in flight are not spend
@@ -485,7 +487,8 @@ def run(ctx):
         t.start()
 
     from ..io import read_jsonl
-    finished = {r["investor"] for r in read_jsonl(out) if r.get("type") == "investor_done"}
+    finished = {r["investor"] for r in read_jsonl(out) if r.get("type") == "investor_done"
+                and r.get("reason") != "budget refused"}
     for inv in ctx.upstream("s1_investors.jsonl"):
         ctx.check_code()
         if inv["id"] in finished:  # resume: already sourced A to Z
