@@ -83,20 +83,29 @@ def check_key_client(client):
         raise WrongClient(f"the live Monid key is for Hyviva and Meridius warm paths only; client {client!r} refused")
 
 
+POLL = 0.25          # every run is checked every 0.25 s, fixed, no backoff (as the investor engine)
+POOL = 1200          # own HTTP pool of 1200 connections
+IN_FLIGHT = 600      # at most 600 requests open at once (each a post or a poll)
+
+
 class HttpTransport:
     def __init__(self, client, api_key=None):
         check_key_client(client)
         self.api_key = api_key or os.environ.get("MONID_API_KEY", "")
+        import threading
+        import requests
+        from requests.adapters import HTTPAdapter
+        self.session = requests.Session()
+        ad = HTTPAdapter(pool_connections=POOL, pool_maxsize=POOL, max_retries=0)
+        self.session.mount("https://", ad)
+        self.session.mount("http://", ad)
+        self.gate = threading.BoundedSemaphore(IN_FLIGHT)
 
     def _req(self, method, url, payload=None):
-        data = json.dumps(payload).encode() if payload is not None else None
-        req = urllib.request.Request(url, data=data, method=method, headers={
-            "Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                return r.status, r.read()
-        except urllib.error.HTTPError as e:
-            return e.code, e.read()
+        with self.gate:
+            r = self.session.request(method, url, json=payload, timeout=60, headers={
+                "Authorization": f"Bearer {self.api_key}"})
+            return r.status_code, r.content
 
     def post(self, tool, inp):
         provider, endpoint = split_tool(tool)
@@ -124,17 +133,36 @@ def _retry_after(code, text):
 class MonidClient:
     def __init__(self, transport):
         self.t = transport
+        import threading
+        self._blocked = {}  # endpoint -> time its 429 Retry-After ends (that endpoint only)
+        self._blk_lock = threading.Lock()
+
+    def _endpoint_of(self, fn, args):
+        if fn == self.t.post and args:
+            return args[0]
+        return None  # a poll has no endpoint: never held by another endpoint's 429
 
     def _send(self, fn, *args):
-        """A rate-limited request is sent again after Retry-After. A rate-limited post
-        created no run, so sending it again is not a second post."""
+        """A rate-limited request is sent again after Retry-After. Only that endpoint waits;
+        other endpoints keep going. A rate-limited post created no run, so sending it again
+        is not a second post."""
+        ep = self._endpoint_of(fn, args)
         while True:
+            if ep is not None:
+                with self._blk_lock:
+                    until = self._blocked.get(ep, 0)
+                if until > time.time():
+                    time.sleep(until - time.time())
             code, raw = fn(*args)
             text = raw.decode("utf-8", "replace")
             wait = _retry_after(code, text)
             if wait is None:
                 return code, raw, text
-            time.sleep(wait)
+            if ep is not None:
+                with self._blk_lock:
+                    self._blocked[ep] = max(self._blocked.get(ep, 0), time.time() + wait)
+            else:
+                time.sleep(wait)
 
     def post(self, tool, inp):
         _check_caller()
@@ -171,7 +199,7 @@ class MonidClient:
             raise CodeError(f"404 on inspect for {tool!r}")
         return code, raw
 
-    def wait(self, run_id, poll=0.5, deadline=None):
+    def wait(self, run_id, poll=POLL, deadline=None):
         while True:
             reply, raw = self.get(run_id)
             if reply.get("status") != RUNNING:

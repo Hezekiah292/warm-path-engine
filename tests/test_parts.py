@@ -68,7 +68,9 @@ def test_delivery_three_files_one_sheet_each_plus_raw_and_merge(runs):
     assert set(rep["delivery"]) == {"A", "B", "merged"}
     for label, f in rep["delivery"].items():
         wb = load_workbook(os.path.join(f["dir"], "warm_paths.xlsx"))
-        assert len(wb.sheetnames) == 1, label
+        # the warm paths sheet, plus "Extras (over N)" when kept people go beyond the limit
+        assert wb.sheetnames[0] == "Warm paths" and all(n.startswith("Extras (over ") for n in wb.sheetnames[1:]), label
+        assert len(wb.sheetnames) == (2 if f["extras"] else 1), label
         raws = os.listdir(os.path.join(f["dir"], "raw"))
         assert raws and all(n.endswith(".json") for n in raws), label
     merged = [r for r in _final(rep) if r["part"] == "merged" and r["sheet"] == "warm_paths"]

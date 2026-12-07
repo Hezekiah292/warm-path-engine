@@ -136,7 +136,7 @@ class Caller:
     def poll(self, run_id, key, investor, tool):
         while True:
             try:
-                reply, raw = self.client.wait(run_id, poll=0.01, deadline=self.ledger.bell_ts_value())
+                reply, raw = self.client.wait(run_id, poll=monid.POLL, deadline=self.ledger.bell_ts_value())
             except monid.LowBalance as e:
                 self.ledger.pause(str(e))
                 if not self._wait_unpaused():

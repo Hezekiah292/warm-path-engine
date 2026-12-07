@@ -62,6 +62,25 @@ class AnthropicAgent:
         return "".join(b.get("text", "") for b in msg["content"] if b.get("type") == "text")
 
 
+BATCH_CHARS = 400_000  # about 100k tokens of candidates per Opus call
+
+
+def batch_people(slim, limit=BATCH_CHARS):
+    """Split one investor's candidates into batches that fit one Opus call, in rank order.
+    Evidence is never cut: a person too big on their own is sent alone, whole."""
+    batches, cur, size = [], [], 0
+    for p in slim:
+        n = len(json.dumps(p))
+        if cur and size + n > limit:
+            batches.append(cur)
+            cur, size = [], 0
+        cur.append(p)
+        size += n
+    if cur:
+        batches.append(cur)
+    return batches
+
+
 def _parse(text):
     s, e = text.find("{"), text.rfind("}")
     return json.loads(text[s:e + 1])
@@ -224,14 +243,20 @@ def run(ctx, agent=None):
             return
         slim = [{"key": p["key"], "name": p["name"], "linkedin": p["linkedin"], "tier": p["tier_name"],
                  "flags": p.get("flags", []), "invested": p["invested"],
-                 "evidence": [e.get("record") for e in p["evidence"]][:40],
+                 "evidence": [e.get("record") for e in p["evidence"]],  # all evidence, never cut
                  "warm_no_screen": any(e.get("warm_no_screen") for e in p["evidence"])} for p in union]
         others = [t for t in targets if t != inv.get("name")]
         if use_agent:
-            text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps({k: v for k, v in inv.items() if not k.startswith("_")}),
-                                   json.dumps(others), json.dumps(slim)))
-            append_jsonl(os.path.join(ctx.run_dir, "s5_agent_raw.jsonl"), {"investor": ikey, "text": text})
-            result = _parse(text)
+            result = {"decisions": [], "merge": []}
+            batches = batch_people(slim)
+            for n, batch in enumerate(batches):
+                text = agent(PROMPT % (CONTEXT_UNKNOWN, json.dumps({k: v for k, v in inv.items() if not k.startswith("_")}),
+                                       json.dumps(others), json.dumps(batch)))
+                append_jsonl(os.path.join(ctx.run_dir, "s5_agent_raw.jsonl"),
+                             {"investor": ikey, "batch": n + 1, "batches": len(batches), "text": text})
+                r = _parse(text)
+                result["decisions"] += r.get("decisions", [])
+                result["merge"] += r.get("merge", [])
         else:  # Opus failed every try: nobody is lost; all kept, flagged "no decision from filter"
             result = {"decisions": [], "merge": []}
             append_jsonl(os.path.join(ctx.run_dir, "flags.jsonl"),
@@ -245,8 +270,9 @@ def run(ctx, agent=None):
             groups = _merge_groups(ps, [[k for k in g if k in keys] for g in result.get("merge", [])])
             keep, inv_only, dropped = apply_decisions(ps, {"decisions": result.get("decisions", []), "merge": groups})
             pinv = inv if label == "merged" else ps[0]["_inv"]
-            for rank, p in enumerate(keep[:limit], 1):
-                append_jsonl(out, {"type": "row", "part": label, "sheet": "warm_paths", "investor": ikey,
+            for rank, p in enumerate(keep, 1):  # highest rated first; nobody kept is left out
+                append_jsonl(out, {"type": "row", "part": label,
+                                   "sheet": "warm_paths" if rank <= limit else "extras", "investor": ikey,
                                    "rank": rank, **_row(p, pinv)})
             for p in inv_only:
                 append_jsonl(out, {"type": "row", "part": label, "sheet": "investment_only", "investor": ikey,
