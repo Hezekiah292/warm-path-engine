@@ -16,13 +16,22 @@ def main():
     ap.add_argument("--investors", required=True)
     ap.add_argument("--intake", help="JSON with any intake answers already given; the rest is asked")
     ap.add_argument("--root", default=os.getcwd())
+    ap.add_argument("--prior-paths", help="CSV of warm paths found before: investor_linkedin or investor_name, name, linkedin, ...")
+    ap.add_argument("--check-key", action="store_true", help="free: show the key's workspace and wallet balance, then stop")
     a = ap.parse_args()
+    if a.check_key:
+        from . import monid
+        t = monid.HttpTransport(a.client)
+        for what, fn in (("workspace", t.whoami), ("balance", t.balance)):
+            code, body = fn()
+            print(what, code, body.decode(errors="replace"))
+        return
     answers = json.load(open(a.intake)) if a.intake else {}
     s = run.Session(a.root, a.client)
     try:
         d = s.new_run()
         print("run folder:", d)
-        res = run.start(d, a.investors, answers, ask, "http")
+        res = run.start(d, a.investors, answers, ask, "http", prior_paths=a.prior_paths)
         while res["status"] == "bell":
             print(f"Bell: {res['unfinished']} investors unfinished, {res['dropped']} calls dropped (logged).")
             new_bell = ask("New bell time (ISO)?")

@@ -143,6 +143,12 @@ class HttpTransport:
     def discover(self, query):
         return self._req("POST", f"{BASE}/discover", {"query": query})
 
+    def whoami(self):  # free: which workspace this key belongs to
+        return self._req("GET", f"{BASE}/auth/whoami")
+
+    def balance(self):  # free: the workspace wallet balance
+        return self._req("GET", f"{BASE}/wallet/balance")
+
     def inspect(self, provider, endpoint):
         return self._req("POST", f"{BASE}/inspect", {"provider": provider, "endpoint": endpoint})
 

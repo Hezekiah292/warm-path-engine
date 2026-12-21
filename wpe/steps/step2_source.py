@@ -502,6 +502,9 @@ def run(ctx):
     from ..io import read_jsonl
     finished = {r["investor"] for r in read_jsonl(out) if r.get("type") == "investor_done"
                 and r.get("reason") != "budget refused"}
+    prior = {}
+    for p in read_jsonl(os.path.join(ctx.run_dir, "prior_paths.jsonl")):
+        prior.setdefault(p["investor"], []).append(p)
     for inv in ctx.upstream("s1_investors.jsonl"):
         ctx.check_code()
         if inv["id"] in finished:  # resume: already sourced A to Z
@@ -509,6 +512,14 @@ def run(ctx):
             continue
         st = states[inv["id"]] = InvestorState(inv)
         ctx.ledger.open_investor(inv["id"], a["cost_cap"])
+        for p in prior.get(inv["id"], ()):  # found before this engine run: counted as found
+            n_ = norm_name(p.get("name"))
+            st.names.add(n_)
+            if linkedin_profile(p.get("linkedin")):
+                st.definite.add(n_)
+        if len(st.definite) >= a["warm_paths_per_target"]:
+            finish(st, f"{a['warm_paths_per_target']} definite warm paths (prior)")
+            continue
         if raw_idx is not None:  # raw data first: the saved profile (positions, about, featured)
             got = from_raw(st, "linkedin_profile#raw", None)
             if got is not None:

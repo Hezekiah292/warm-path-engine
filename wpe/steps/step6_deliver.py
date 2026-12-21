@@ -64,6 +64,10 @@ def deliver(run_dir, ask, parts=None, limit=None):
     if not os.path.exists(final):
         final = os.path.join(run_dir, "s5_final.jsonl")
     rows = [r for r in read_jsonl(final) if r.get("type") == "row"]
+    for label, d in parts:  # warm paths found before this engine run, first in each investor's list
+        for p in read_jsonl(os.path.join(d, "prior_paths.jsonl")):
+            rows.append(dict(p, type="row", sheet="warm_paths", part=label, rank=0, invested=False,
+                             source="prior run"))
     clean = lambda r: {k: v for k, v in r.items() if k not in ("type", "sheet", "investor", "part")}
     out = os.path.join(run_dir, "delivery")
     summary = {"include_invested": include_invested, "files": {}}

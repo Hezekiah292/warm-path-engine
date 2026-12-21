@@ -1,6 +1,7 @@
 """Leader: one session per client (rule 17), starts every step as its own process,
 handles the bell (6), resume (7), restart safety (8), low balance (9),
 and asks the user only at intake, for spend, and at the final question (24)."""
+import csv
 import datetime as dt
 import fcntl
 import json
@@ -49,8 +50,31 @@ class Session:
         self._lockf.close()
 
 
+def write_prior(d, ranked, prior_path):
+    """Warm paths already found before this engine run (CSV: investor_linkedin or investor_name, name, linkedin,
+    any other columns). Matched to the investor by LinkedIn link, else by full name. Step 2 counts them as found
+    (no new calls once the target is reached) and delivery puts them in the warm paths sheet."""
+    from .extract import linkedin_profile, norm_name
+    from .io import append_jsonl
+    by_li = {linkedin_profile(r.get("linkedin")): r["id"] for r in ranked if linkedin_profile(r.get("linkedin"))}
+    by_name = {norm_name(r.get("name")): r["id"] for r in ranked if norm_name(r.get("name"))}
+    names = {r["id"]: r.get("name") for r in ranked}
+    with open(prior_path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    n = unmatched = 0
+    for r in rows:
+        inv = by_li.get(linkedin_profile(r.get("investor_linkedin"))) or by_name.get(norm_name(r.get("investor_name")))
+        if not inv or not norm_name(r.get("name")):
+            unmatched += 1
+            append_jsonl(os.path.join(d, "prior_unmatched.jsonl"), r)
+            continue
+        append_jsonl(os.path.join(d, "prior_paths.jsonl"), dict(r, investor=inv, investor_name=names[inv]))
+        n += 1
+    return {"loaded": n, "unmatched": unmatched}
+
+
 def start(run_dir, investors_path, answers, ask, transport_spec="http", agent=None,
-          workers=600, poll=0.02):
+          workers=600, poll=0.02, prior_paths=None):
     """answers["parts"]: ["A"], ["B"] or ["A", "B"] (default ["A"]).
     Part B needs answers["partb"] = {"raw_calls", "investors", "columns"?}."""
     labels = list(answers.get("parts") or ["A"])
@@ -67,6 +91,8 @@ def start(run_dir, investors_path, answers, ask, transport_spec="http", agent=No
             rows = step1_intake.load_investors(pb["investors"], pb.get("columns"))
         ranked = step1_intake.fit_sort(rows, ask, "" if label == "A" else label + "-")
         step1_intake.write(d, ranked, ans)
+        if label == "A" and prior_paths:
+            print("prior warm paths:", write_prior(d, ranked, prior_paths))
         open(os.path.join(d, "s1.done"), "w").close()
     return drive(run_dir, ans, ask, transport_spec, agent, workers, poll)
 
