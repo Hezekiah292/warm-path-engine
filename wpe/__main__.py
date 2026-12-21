@@ -31,11 +31,16 @@ def main():
     try:
         d = s.new_run()
         print("run folder:", d)
-        res = run.start(d, a.investors, answers, ask, "http", prior_paths=a.prior_paths)
+        agent = None
+        if os.environ.get("WPE_AGENT") == "files":  # step 5 answered by the session's own Claude via agent_inbox
+            from .steps.step5_filter import FileAgent
+            agent = FileAgent(os.path.join(d, "agent_inbox"))
+            print("step 5 prompts go to:", os.path.join(d, "agent_inbox"))
+        res = run.start(d, a.investors, answers, ask, "http", agent=agent, prior_paths=a.prior_paths)
         while res["status"] == "bell":
             print(f"Bell: {res['unfinished']} investors unfinished, {res['dropped']} calls dropped (logged).")
             new_bell = ask("New bell time (ISO)?")
-            res = run.after_bell(d, ask, new_bell, "http")
+            res = run.after_bell(d, ask, new_bell, "http", agent=agent)
             d = res.get("delivery", {}).get("dir", d)
         print(json.dumps(res["delivery"], indent=2))
     finally:
