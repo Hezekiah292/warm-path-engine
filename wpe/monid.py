@@ -89,7 +89,7 @@ def _is_low_balance(code, body):
     return code == 402 or "insufficient balance" in text or "low balance" in text
 
 
-KEY_CLIENTS = {"hyviva", "meridius"}  # live key: these clients only; tests (fake/replay) any client
+KEY_CLIENTS = {"hyviva", "meridius", "qikdx", "telldus"}  # live key: these clients only (each on its own environment and key); tests (fake/replay) any client
 
 
 class WrongClient(Exception):
@@ -104,7 +104,7 @@ def client_of(run_dir):
 
 def check_key_client(client):
     if (client or "").strip().lower() not in KEY_CLIENTS:
-        raise WrongClient(f"the live Monid key is for Hyviva and Meridius warm paths only; client {client!r} refused")
+        raise WrongClient(f"the live Monid key is for Hyviva, Meridius, QikDx and Telldus warm paths only; client {client!r} refused")
 
 
 POLL = 0.25          # every run is checked every 0.25 s, fixed, no backoff (as the investor engine)

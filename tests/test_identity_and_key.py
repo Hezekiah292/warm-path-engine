@@ -1,4 +1,4 @@
-"""Identity is the investor's own linkedin.com/in/ link; the live Monid key is for Hyviva and Meridius only;
+"""Identity is the investor's own linkedin.com/in/ link; the live Monid key is for Hyviva, Meridius, QikDx and Telldus only;
 tests (fake/replay transports) run for any client."""
 import pytest
 
@@ -30,7 +30,7 @@ def test_company_link_is_never_an_identity():
     assert own_profile(out, None)[0] is None
 
 
-@pytest.mark.parametrize("client", [None, "", "acme", "hyviva-other", "meridius2"])
+@pytest.mark.parametrize("client", [None, "", "acme", "hyviva-other", "meridius2", "qikdx-2", "telldus2", "venturerock"])
 def test_live_key_refused_for_other_clients(client):
     with pytest.raises(monid.WrongClient):
         monid.HttpTransport(client)
@@ -54,3 +54,10 @@ def test_fake_transport_any_client(tmp_path):
     f = tmp_path / "sc.json"
     f.write_text(json.dumps(scenario(str(tmp_path / "state"))))
     assert monid.make_transport("fake:" + str(f), str(tmp_path / "clients" / "acme" / "runs" / "r1"))
+
+
+@pytest.mark.parametrize("client", ["qikdx", "QikDx", "telldus", "Telldus"])
+def test_live_key_for_qikdx_and_telldus(client, tmp_path):
+    assert monid.HttpTransport(client)
+    run_dir = tmp_path / "clients" / client.lower() / "runs" / "r1"
+    assert isinstance(monid.make_transport("http", str(run_dir)), monid.HttpTransport)
